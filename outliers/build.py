@@ -126,7 +126,7 @@ def explain(a: dict, assets: dict, sector_median: dict) -> str:
         ix = same_day(assets.get(a["bench"]))
         sec = sector_median.get((a["group"], a["sector"], a["date"]))
         sgn = 1 if a["raw"] > 0 else -1
-        sec_txt = f"{a['sector']} median {sec[0]:+.1f}%" if sec and sec[1] >= 4 else None
+        sec_txt = f"{a['sector']} median {sec[0]:+.1f}%" if sec and sec[1] >= 3 else None
         ix_txt = f"{ix['name']} {ix['move']:+.1f}%" if ix else None
         facts = ", ".join(t for t in (sec_txt, ix_txt) if t)
         if ix:
@@ -137,7 +137,8 @@ def explain(a: dict, assets: dict, sector_median: dict) -> str:
                     return f"Mostly the wider market ({facts})"
         if sec_txt and sgn * sec[0] >= 0.5 * abs(a["move"]):
             return f"Moved with its sector ({facts})"
-        return f"Specific to this company ({facts})" if facts else ""
+        # Without the index we cannot rule out a market-wide move, so only give the facts.
+        return (f"Specific to this company ({facts})" if ix else facts) if facts else ""
     if a["cls"] == "yield":
         code, tenor = a["id"][:2], a["id"][2:]
         peers = [assets.get(c + tenor) for c, *_ in config.COUNTRIES if c != code]

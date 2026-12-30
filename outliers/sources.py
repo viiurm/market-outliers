@@ -305,16 +305,7 @@ def headlines(jobs: dict[str, tuple[str, tuple[str, ...]]], keep: int = 3) -> tu
     """jobs: id -> (search, words of which at least one must be in the headline)."""
     failed = 0
 
-    def one(item):
-        key, (query, words) = item
-        try:
-            found = google_news(query)
-            if not found and query.startswith('"'):  # nothing about the shares, so try the name alone
-                found = google_news(query.split('" ')[0] + '"')
-        except Exception as e:  # noqa: BLE001
-            print("news failed:", key, type(e).__name__)
-            return key, None
-        time.sleep(0.4)
+    def matching(found, words):
         hits, seen = [], set()
         for h in found:
             low = h["t"].lower()
@@ -323,7 +314,19 @@ def headlines(jobs: dict[str, tuple[str, tuple[str, ...]]], keep: int = 3) -> tu
                 continue
             seen.add(stem)
             hits.append(h)
-        # Headlines that talk about a move come first, then the newest.
+        return hits
+
+    def one(item):
+        key, (query, words) = item
+        try:
+            hits = matching(google_news(query), words)
+            if not hits and query.startswith('"'):  # nothing about the shares, so try the name alone
+                hits = matching(google_news(query.split('" ')[0] + '"'), words)
+        except Exception as e:  # noqa: BLE001
+            print("news failed:", key, type(e).__name__)
+            return key, None
+        time.sleep(0.4)
+        # Headlines that talk about a move come first, then better-known outlets, then the newest.
         hits.sort(key=lambda h: h["d"], reverse=True)
         hits.sort(key=lambda h: (not MOVED.search(h["t"]), not h["s"].startswith(TRUSTED)))
         return key, hits[:keep]

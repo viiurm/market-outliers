@@ -108,6 +108,7 @@ footer{padding:26px 0 50px}
 "use strict";
 const $=s=>document.querySelector(s),NS="http://www.w3.org/2000/svg";
 function h(tag,at,...kids){const e=document.createElement(tag);for(const k in at||{}){const v=at[k];if(v==null||v===false)continue;if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(k==="style")e.style.cssText=v;else e.setAttribute(k,v===true?"":v)}e.append(...kids.flat().filter(x=>x!=null&&x!==false));return e}
+const fill=(el,...k)=>el.replaceChildren(...k.flat().filter(x=>x!=null&&x!==false&&x!==""));
 function s(tag,at,...kids){const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);e.append(...kids);return e}
 const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],DAY=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 const D=x=>new Date(x+"T00:00:00Z"),fd=(x,y)=>{const d=D(x);return `${d.getUTCDate()} ${MON[d.getUTCMonth()]}${y?" "+d.getUTCFullYear():""}`};
@@ -187,7 +188,7 @@ const cell=(a,label)=>a?h("button",{class:"cell",style:paint(a.ok?Z(a):null)+(a.
 const key=()=>h("div",{class:"key"},"−3σ",h("i",{style:"background:linear-gradient(90deg,var(--down),var(--mid),var(--up))"}),"+3σ");
 function bonds(){
   const A=Object.fromEntries(X.assets.map(a=>[a.id,a])),pick=(c,g)=>X.assets.filter(a=>a.c===c&&(!g||a.g===g));
-  $("#bonds").replaceChildren(h("h2",{},"Bonds and FX"),h("p",{class:"dim"},"Blue means the yield or price rose, red means it fell. Stronger colour means further from normal. Tap any square for its chart."),key(),
+  fill($("#bonds"),h("h2",{},"Bonds and FX"),h("p",{class:"dim"},"Blue means the yield or price rose, red means it fell. Stronger colour means further from normal. Tap any square for its chart."),key(),
     h("h3",{},"Government bond yields"),h("div",{class:"scroll"},h("table",{class:"heat"},h("thead",{},h("tr",{},h("th"),[2,5,10,30].map(t=>h("th",{class:"n"},t+"Y")))),h("tbody",{},X.countries.map(c=>h("tr",{},h("th",{scope:"row"},c.n),[2,5,10,30].map(t=>h("td",{},c.t.includes(t)?cell(A[c.c+t+"Y"]):""))))))),
     h("h3",{},"Curves"),h("div",{class:"tiles"},pick("spread","Curves").map(a=>cell(a,a.n))),h("h3",{},"Spreads between countries"),h("div",{class:"tiles"},pick("spread","Spreads").map(a=>cell(a,a.n))),
     h("h3",{},"FX"),h("div",{class:"tiles"},pick("fx").map(a=>cell(a,a.n))),h("h3",{},"Indices, commodities and VIX"),h("div",{class:"tiles"},[...pick("index"),...pick("other")].map(a=>cell(a,a.n))))}
@@ -197,7 +198,7 @@ function stocks(){
   const med=v=>{v=v.filter(a=>a.ok).map(a=>a.m).sort((a,b)=>a-b);return v.length?v[v.length>>1]:null};
   const sel=h("select",{"aria-label":"Index",onchange:e=>{st.set=e.target.value;save();stocks()}},sets.map(x=>h("option",{selected:x===st.set},x)));
   const tip=h("div",{class:"tip"},"Point at a square, or tap it to open the stock.");
-  $("#stocks").replaceChildren(h("h2",{},"Stock map"),h("p",{class:"dim"},"One square per stock, coloured by how unusual its move was."),h("div",{class:"filters"},sel),key(),tip,h("div",{style:"height:10px"}),
+  fill($("#stocks"),h("h2",{},"Stock map"),h("p",{class:"dim"},"One square per stock, coloured by how unusual its move was."),h("div",{class:"filters"},sel),key(),tip,h("div",{style:"height:10px"}),
     ...Object.entries(by).sort((a,b)=>b[1].length-a[1].length).map(([k,v])=>{const m=med(v);return h("div",{},h("div",{class:"sech"},h("span",{},k),h("span",{},m==null?"late data":`middle move ${sign(m,1)}%`)),
       h("div",{class:"sq"},v.sort((a,b)=>(Z(b)??-99)-(Z(a)??-99)).map(a=>h("button",{style:a.ok&&Z(a)!=null?`background:${heat(Z(a)).bg}`:"background:none;border:1px dashed var(--axis)",onclick:()=>openIt(a),onpointerenter:()=>tip.textContent=`${a.n} ${mv(a)}, ${zt(Z(a))}`,onfocus:()=>tip.textContent=`${a.n} ${mv(a)}, ${zt(Z(a))}`,"aria-label":`${a.n} ${mv(a)}, ${zt(Z(a))}`}))))}))}
 function step(){
@@ -205,19 +206,19 @@ function step(){
   const out=X.rels.filter(r=>Math.abs(r.z)>=X.threshold),rest=X.rels.filter(r=>Math.abs(r.z)<X.threshold);
   const li=r=>h("li",{},h("button",{class:"row",onclick:()=>openIt(A[r.yid])},h("span",{class:"nm"},`${r.y} against ${r.x}`),h("span",{class:"zz"},zt(r.z)),
     h("span",{class:"sub",style:"grid-column:1/-1"},`${r.x} moved ${f(r.xmove,r.xu)}, so ${r.y} would normally move about ${f(r.expected,r.yu)}. It moved ${f(r.actual,r.yu)}. Correlation ${r.corr.toFixed(2)} over a year, ${r.corr1m.toFixed(2)} over the last month.${r.date!==X.asof?" Data from "+fd(r.date)+".":""}`)));
-  $("#step").replaceChildren(h("h2",{},"Out of step"),h("p",{class:"dim"},"Markets that usually move together. The number is how far today's gap was from what the past year would suggest."),
+  fill($("#step"),h("h2",{},"Out of step"),h("p",{class:"dim"},"Markets that usually move together. The number is how far today's gap was from what the past year would suggest."),
     out.length?h("ul",{class:"rows"},out.map(li)):h("p",{},"Every pair stayed in step today. The widest gaps were:"),out.length?null:h("ul",{class:"rows"},rest.slice(0,3).map(li)),
     h("details",{style:"margin-top:12px"},h("summary",{style:"cursor:pointer;padding:8px 0"},"All pairs"),h("ul",{class:"rows"},(out.length?rest:rest.slice(3)).map(li))))}
 function after(){
   const c=(r,k)=>{const v=r[k];return h("td",{class:"n"},v.mean==null?"n/a":h("span",{style:Math.abs(v.t||0)>=3?"font-weight:680":""},sign(v.mean,2)+r.unit),h("span",{class:"dim small",style:"display:block"},`${v.carried}% carried on`),h("span",{class:"dim small",style:"display:block"},v.t==null?"":`t = ${sign(v.t,1)||"0.0"}`))};
-  $("#after").replaceChildren(h("h2",{},"After big moves"),h("p",{class:"dim"},`What happened after moves of more than ${X.threshold} standard deviations, over about ten years. Positive means the market kept going the same way. Negative means it bounced back.`),
+  fill($("#after"),h("h2",{},"After big moves"),h("p",{class:"dim"},`What happened after moves of more than ${X.threshold} standard deviations, over about ten years. Positive means the market kept going the same way. Negative means it bounced back.`),
     h("div",{class:"scroll"},h("table",{class:"stat",style:"min-width:620px"},h("thead",{},h("tr",{},h("th",{},"Market"),h("th",{class:"n"},"After a jump, next day"),h("th",{class:"n"},"After a jump, next 5 days"),h("th",{class:"n"},"After a drop, next day"),h("th",{class:"n"},"After a drop, next 5 days"))),
       h("tbody",{},X.after.map(r=>h("tr",{},h("td",{},r.name,h("span",{class:"dim small",style:"display:block"},`${(r.up1.events+r.down1.events).toLocaleString("en-GB")} big moves`)),c(r,"up1"),c(r,"up5"),c(r,"down1"),c(r,"down5")))))),
     h("p",{class:"small dim",style:"margin-top:12px"},"Bold means the average is clearly different from zero (t beyond 3). These are averages before trading costs. The stock rows only include today's index members, so companies that failed or dropped out are missing, which flatters the results. Next-day reversals in smaller stocks and in bond spreads can come from imperfect closing prices, not from something you could trade."))}
-function news(){$("#news").replaceChildren(h("h2",{},"Wider news"),h("ul",{class:"news"},X.macro.length?X.macro.map(n=>h("li",{},h("a",{href:n.u,target:"_blank",rel:"noopener noreferrer"},n.t),h("small",{},`${n.s}, ${fd(n.d.slice(0,10))}`))):h("li",{},"No headlines loaded today.")),links("markets"))}
+function news(){fill($("#news"),h("h2",{},"Wider news"),h("ul",{class:"news"},X.macro.length?X.macro.map(n=>h("li",{},h("a",{href:n.u,target:"_blank",rel:"noopener noreferrer"},n.t),h("small",{},`${n.s}, ${fd(n.d.slice(0,10))}`))):h("li",{},"No headlines loaded today.")),links("markets"))}
 function links(q){const e=encodeURIComponent(q);return h("div",{class:"links"},h("a",{href:`https://www.ft.com/search?q=${e}&sort=date`,target:"_blank",rel:"noopener noreferrer"},"Search the FT"),h("a",{href:`https://www.bloomberg.com/search?query=${e}&sort=time:desc`,target:"_blank",rel:"noopener noreferrer"},"Search Bloomberg"))}
 function dataNotes(){
-  const l=X.stale;$("#data").replaceChildren(h("h2",{},"Data and method"),
+  const l=X.stale;fill($("#data"),h("h2",{},"Data and method"),
     h("p",{},"A move is one day's change: percent for prices, basis points for yields and spreads. Its score is the move minus the average daily move, divided by the standard deviation of daily moves, over the lookback you pick. The day itself is left out of that average."),
     h("p",{},"Stock scores include dividends, so a share going ex-dividend isn't flagged for it. Headlines are matched by name and date. They are a lead to follow up, not proof of the cause."),
     h("h3",{},"Late today"),l.length?h("p",{},`${l.length} of ${X.assets.length} markets had no fresh close, so they aren't flagged: `+l.slice(0,40).map(a=>`${a.n} (${a.gap?"missing a day":fd(a.d)})`).join(", ")+(l.length>40?` and ${l.length-40} more.`:".")):h("p",{},"Nothing. Every market had a fresh close."),
@@ -239,12 +240,12 @@ async function openIt(a){
     let t=j.d0;const days=[t];for(const x of j.dd)days.push(t+=x);
     const iso=n=>new Date(Date.UTC(2010,0,1)+n*864e5).toISOString().slice(0,10),k=100;
     const S={d:days.map(iso),l:j.lv,m:j.mv.map(v=>v/k)};charts(slot,a,S,st.w==="1w"?"1m":st.w,j.own)
-  }catch{slot.replaceChildren(h("p",{class:"dim"},"The chart didn't load. Check your connection and open it again."))}}
+  }catch{fill(slot,h("p",{class:"dim"},"The chart didn't load. Check your connection and open it again."))}}
 function charts(slot,a,S,w,own){
   const N=X.windows.find(x=>x.id===w).n,seg=h("div",{class:"seg",role:"group","aria-label":"Chart range",style:"width:max-content;margin-top:8px"},X.windows.slice(1).map(x=>h("button",{"aria-pressed":String(x.id===w),onclick:()=>charts(slot,a,S,x.id,own)},x.id)));
   const from=Math.max(0,S.d.length-N-1),d=S.d.slice(from),l=S.l.slice(from),m=S.m.slice(from),prior=m.slice(0,-1),mean=prior.reduce((p,c)=>p+c,0)/prior.length,sd=Math.sqrt(prior.reduce((p,c)=>p+(c-mean)**2,0)/(prior.length-1));
   const u=a.k==="yield"?"bp":"%",o=own&&["up","down"].map(k=>own[k].n>=20?h("p",{class:"small"},`After a big ${k==="up"?"rise":"fall"} (${own[k].n} times), it kept going the same way over the next five days ${own[k].carried}% of the time, by ${sign(own[k].mean,1)}${u} on average.`):null).filter(Boolean);
-  slot.replaceChildren(seg,plot("Level",d,l,v=>lvl(a,v),"line"),plot(`Daily move, with the ${X.threshold} standard deviation lines`,d,m,v=>sign(v,Math.abs(v)<10?1:0)+u,"bar",[mean+X.threshold*sd,mean-X.threshold*sd]),
+  fill(slot,seg,plot("Level",d,l,v=>lvl(a,v),"line"),plot(`Daily move, with the ${X.threshold} standard deviation lines`,d,m,v=>sign(v,Math.abs(v)<10?1:0)+u,"bar",[mean+X.threshold*sd,mean-X.threshold*sd]),
     o&&o.length?h("div",{},h("h3",{},"What it did after past big moves"),...o,h("p",{class:"small dim"},"One market's history is a small sample, so treat this as a curiosity.")):"")}
 function plot(title,d,v,f,kind,lines){
   const W=Math.max(280,Math.min(688,$("#dlg").clientWidth-32)),H=W<480?170:200,L=4,R=62,T=8,B=22,n=v.length,all=lines?[...v,...lines,0]:v;let lo=Math.min(...all),hi=Math.max(...all);const pad=(hi-lo||1)*.06;lo-=pad;hi+=pad;
