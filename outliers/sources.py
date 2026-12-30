@@ -175,6 +175,52 @@ def yahoo(symbols: list[str], batch: int = 80) -> tuple[pd.DataFrame, pd.DataFra
     return join(closes), join(adjs)
 
 
+def fill_late(close: pd.DataFrame, adj: pd.DataFrame, regions: dict[str, str], now: dt.datetime) -> list[str]:
+    """Yahoo sometimes leaves out the last daily bar for hours. Its latest quote still has the price.
+
+    Only fills a day that is finished, that the symbol lacks, and that the quote is actually stamped with.
+    """
+    import yfinance as yf
+
+    late = []
+    for s, reg in regions.items():
+        if s not in close or s not in adj:
+            continue
+        have = finished_only(close[s].dropna(), reg, now)
+        days = finished_only(pd.Series(1, index=pd.bdate_range(end=now.date(), periods=5)), reg, now).index
+        if len(have) and len(days) and have.index[-1] < days[-1]:
+            late.append(s)
+
+    def one(s):
+        try:
+            tk = yf.Ticker(s)
+            tk.history(period="5d")
+            m = tk.history_metadata
+            when = pd.Timestamp(m["regularMarketTime"], unit="s", tz="UTC") if not isinstance(m["regularMarketTime"], pd.Timestamp) \
+                else m["regularMarketTime"]
+            local = when.tz_convert(m["exchangeTimezoneName"])
+            return s, local.normalize().tz_localize(None), float(m["regularMarketPrice"])
+        except Exception as e:  # noqa: BLE001
+            print("late fill failed:", s, type(e).__name__, str(e)[:80])
+            return s, None, None
+
+    filled = []
+    with ThreadPoolExecutor(6) as ex:
+        for s, day, px in ex.map(one, late):
+            if day is None or not px or day <= close[s].dropna().index[-1]:
+                continue
+            if not len(finished_only(pd.Series([px], index=[day]), regions[s], now)):
+                continue
+            prev = close[s].dropna().iloc[-1]
+            ratio = adj[s].dropna().iloc[-1] / prev
+            close.loc[day, s], adj.loc[day, s] = px, px * ratio
+            filled.append(s)
+    close.sort_index(inplace=True)
+    adj.sort_index(inplace=True)
+    print(f"late prices: {len(late)} symbols behind, {len(filled)} filled from the latest quote")
+    return filled
+
+
 # ---------- bond yields ----------
 
 def cnbc_symbol(code: str, tenor: int) -> str:
@@ -241,6 +287,15 @@ def google_news(query: str, days: int = 3) -> list[dict]:
     return parse_rss(get(f"https://news.google.com/rss/search?q={q}&hl=en-GB&gl=GB&ceid=GB:en", tries=3).content)
 
 
+# Quote pages and regulatory boilerplate that match a name but explain nothing.
+JUNK = re.compile(r"stock (price|quote)|quote (&|and) history|share price (today|live)|price and forecast|form 8|holding\(s\)|"
+                  r"voting rights|director/pdmr|transaction in own|net asset value|dividend analysis|true worth|price target history|"
+                  r"^reg - |block listing|total voting", re.I)
+MOVED = re.compile(r"\b(shares?|stock|yields?|currency|price)\b.*\b(rise|rises|rose|jump|jumps|soar|soars|surge|surges|gain|gains|climb|climbs|rally|rallies|"
+                   r"fall|falls|fell|drop|drops|slump|slumps|slide|slides|plunge|plunges|sink|sinks|tumble|tumbles|lower|higher|down|up|"
+                   r"underperforms|outperforms)\b|\b(why|after|as)\b", re.I)
+
+
 def headlines(jobs: dict[str, tuple[str, tuple[str, ...]]], keep: int = 3) -> tuple[dict[str, list[dict]], int]:
     """jobs: id -> (search, words of which at least one must be in the headline)."""
     failed = 0
@@ -257,10 +312,13 @@ def headlines(jobs: dict[str, tuple[str, tuple[str, ...]]], keep: int = 3) -> tu
         for h in found:
             low = h["t"].lower()
             stem = re.sub(r"\W+", "", low)[:45]
-            if stem in seen or not any(re.search(rf"\b{re.escape(w.lower())}", low) for w in words):
+            if stem in seen or JUNK.search(h["t"]) or not any(re.search(rf"\b{re.escape(w.lower())}", low) for w in words):
                 continue
             seen.add(stem)
             hits.append(h)
+        # Headlines that talk about a move come first, then the newest.
+        hits.sort(key=lambda h: h["d"], reverse=True)
+        hits.sort(key=lambda h: not MOVED.search(h["t"]))
         return key, hits[:keep]
 
     out = {}
@@ -275,16 +333,20 @@ def headlines(jobs: dict[str, tuple[str, tuple[str, ...]]], keep: int = 3) -> tu
 
 MACRO_FEEDS = [
     ("BBC", "https://feeds.bbci.co.uk/news/business/rss.xml"),
-    ("The Guardian", "https://www.theguardian.com/uk/business/rss"),
     ("CNBC", "https://www.cnbc.com/id/20910258/device/rss/rss.html"),
+    ("CNBC", "https://www.cnbc.com/id/10000664/device/rss/rss.html"),
 ]
+# Searches for the wider story, kept to outlets worth reading.
+MACRO_SEARCHES = ["bond yields", "central bank interest rates", "stock markets Wall Street FTSE", "inflation economy", "dollar currency"]
+TRUSTED = ("Financial Times", "Bloomberg", "Reuters", "The Wall Street Journal", "WSJ", "CNBC", "BBC", "The Guardian", "The Economist",
+           "Barron's", "MarketWatch", "The New York Times", "Associated Press", "AP News", "Nikkei Asia", "The Times", "Sky News")
 MACRO_WORDS = re.compile(
     r"\b(inflation|interest rate|rate (cut|hike|rise)|central bank|fed\b|federal reserve|bank of england|boe\b|ecb\b|"
     r"bank of japan|boj\b|bond|gilt|yield|treasur|gdp|recession|unemployment|jobs report|payroll|tariff|dollar|sterling|"
     r"pound|yen\b|euro\b|oil price|budget|markets?\b|stocks|shares|ftse|wall street)", re.I)
 
 
-def macro_news(limit: int = 10) -> list[dict]:
+def macro_news(limit: int = 12) -> list[dict]:
     items = []
     for name, url in MACRO_FEEDS:
         try:
@@ -294,4 +356,15 @@ def macro_news(limit: int = 10) -> list[dict]:
             continue
         cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=40)).isoformat(timespec="minutes")
         items += [{**h, "s": name} for h in got if h["d"] >= cutoff and MACRO_WORDS.search(h["t"])][:6]
-    return sorted(items, key=lambda h: h["d"], reverse=True)[:limit]
+    for q in MACRO_SEARCHES:
+        try:
+            items += [h for h in google_news(q, 1) if any(h["s"].startswith(s) for s in TRUSTED) and not JUNK.search(h["t"])][:4]
+        except Exception as e:  # noqa: BLE001
+            print("macro search failed:", q, type(e).__name__)
+    out, seen = [], set()
+    for h in sorted(items, key=lambda h: h["d"], reverse=True):
+        stem = re.sub(r"\W+", "", h["t"].lower())[:40]
+        if stem not in seen:
+            seen.add(stem)
+            out.append(h)
+    return out[:limit]

@@ -98,6 +98,25 @@ def score(assets, asof: dt.date) -> None:
         a["since"], a["ago"] = (since.date().isoformat() if since is not None else None), ago
 
 
+def hold_back_gaps(assets, regions) -> list[str]:
+    """If a stock is missing the day before its latest one, its "daily" move really covers
+    two days and would look like an outlier. Treat it as late instead of flagging it."""
+    out = []
+    for reg in set(regions.values()):
+        members = [a for a in assets.values() if regions.get(a["id"]) == reg and a["cls"] in ("stock", "index")]
+        seen: dict = {}
+        for a in members:
+            for d in a["mv"].index[-6:]:
+                seen[d] = seen.get(d, 0) + 1
+        open_days = [d for d, n in seen.items() if n >= 0.5 * len(members)]
+        for a in members:
+            last, before = a["mv"].index[-1], a["mv"].index[-2]
+            if any(before < d < last for d in open_days):
+                a["fresh"], a["gap"] = False, True
+                out.append(a["name"])
+    return out
+
+
 # ---------- what explains a move ----------
 
 def explain(a: dict, assets: dict, sector_median: dict) -> str:
@@ -398,9 +417,12 @@ def main() -> None:
     symbols = [u["id"] for u in uni] + [x[0] for x in (*config.INDICES, *config.FX, *config.CONTEXT)]
     print(f"{len(symbols)} Yahoo symbols, run date {now:%Y-%m-%d %H:%M} UTC, latest full day {asof}")
     close, adj = sources.yahoo(symbols)
-    ylds, missing_y = sources.yields()
+    regions = {s: reg for s, _, reg in config.INDICES} | {u["id"]: config.STOCK_SETS[u["set"]][2] for u in uni}
+    sources.fill_late(close, adj, regions, now)
+    ylds, _ = sources.yields()
     assets = make_assets(uni, close, adj, ylds, now)
     score(assets, asof)
+    skipped = hold_back_gaps(assets, regions)
 
     wanted = {s: s for s in symbols} | {f"{c}{t}Y": f"{n} {t}Y" for c, n, ts in config.COUNTRIES for t in ts}
     by_id = {u["id"]: u["name"] for u in uni}
@@ -432,7 +454,9 @@ def main() -> None:
                      "ok": a["fresh"], "z": [r(a["z"][w], 2) for w in stats.WINDOWS], "since": a["since"], "ago": a["ago"],
                      "why": a["why"], "q": ft_bbg_query(a)})
         (OUT / "series" / f"{slug(a['id'])}.json").write_text(json.dumps(series_file(a), separators=(",", ":")))
-    stale = sorted(({"n": a["name"], "d": a["date"].isoformat()} for a in assets.values() if not a["fresh"]), key=lambda x: x["d"])
+    if skipped:
+        print("held back for a missing day:", skipped)
+    stale = sorted(({"n": a["name"], "d": a["date"].isoformat(), "gap": bool(a.get("gap"))} for a in assets.values() if not a["fresh"]), key=lambda x: x["d"])
     data = {
         "built": now.isoformat(timespec="minutes"), "asof": asof.isoformat(), "threshold": config.THRESHOLD,
         "windows": [{"id": w, "n": n} for w, n in stats.WINDOWS.items()], "default": stats.DEFAULT_WINDOW,
