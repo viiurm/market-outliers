@@ -15,6 +15,7 @@ FX = [
     ("USDCHF=X", "USD/CHF"), ("USDCAD=X", "USD/CAD"), ("AUDUSD=X", "AUD/USD"),
     ("NZDUSD=X", "NZD/USD"), ("USDSEK=X", "USD/SEK"), ("USDNOK=X", "USD/NOK"),
     ("EURGBP=X", "EUR/GBP"), ("EURJPY=X", "EUR/JPY"), ("EURCHF=X", "EUR/CHF"),
+    ("GBPAUD=X", "GBP/AUD"), ("GBPJPY=X", "GBP/JPY"), ("GBPCHF=X", "GBP/CHF"), ("GBPCAD=X", "GBP/CAD"),
 ]
 CONTEXT = [("GC=F", "Gold"), ("BZ=F", "Brent crude"), ("HG=F", "Copper"), ("^VIX", "VIX")]
 
