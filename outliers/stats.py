@@ -98,7 +98,7 @@ def relationship(y: pd.Series, x: pd.Series, n: int = 252) -> dict | None:
     Fits y = a + b*x on the n days before today, then scores today's miss against the
     usual size of the misses.
     """
-    df = pd.concat([y, x], axis=1, keys=["y", "x"]).dropna()
+    df = pd.concat([y, x], axis=1, keys=["y", "x"], sort=True).dropna()
     if len(df) < int(n * MIN_COVERAGE) + 1:
         return None
     hist, now = df.iloc[:-1].tail(n), df.iloc[-1]

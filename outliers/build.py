@@ -111,7 +111,7 @@ def explain(a: dict, assets: dict, sector_median: dict) -> str:
         ix_txt = f"{ix['name']} {ix['move']:+.1f}%" if ix else None
         facts = ", ".join(t for t in (sec_txt, ix_txt) if t)
         if ix:
-            joined = pd.concat([a["mv"], ix["mv"]], axis=1, keys=["a", "i"]).dropna().iloc[:-1].tail(252)
+            joined = pd.concat([a["mv"], ix["mv"]], axis=1, keys=["a", "i"], sort=True).dropna().iloc[:-1].tail(252)
             if len(joined) > 100 and joined.i.var() > 0:
                 beta = joined.a.cov(joined.i) / joined.i.var()
                 if sgn * beta * ix["raw"] >= 0.5 * abs(a["raw"]):
@@ -231,7 +231,7 @@ def mood(assets, asof: dt.date) -> dict | None:
         pick = [a["z63"].abs().rename(a["id"]) for a in assets.values()
                 if (a["cls"] == "yield" if groups is None else a["group"] in groups and a["cls"] != "index")]
         if pick:
-            d = pd.concat(pick, axis=1)
+            d = pd.concat(pick, axis=1, sort=True)
             cols[name] = d.mean(axis=1).where(d.count(axis=1) >= 0.5 * d.shape[1])
     m = pd.DataFrame(cols).sort_index()
     m = m[m.index.date <= asof]
@@ -281,9 +281,9 @@ def after_big_moves(assets) -> list[dict]:
     for label, members in sets:
         if not members:
             continue
-        mv = pd.concat([a["mv"].rename(a["id"]) for a in members], axis=1).sort_index()
+        mv = pd.concat([a["mv"].rename(a["id"]) for a in members], axis=1, sort=True).sort_index()
         mv = mv[mv.count(axis=1) >= 0.5 * mv.notna().any().sum()]
-        z = pd.concat([a["z63"].rename(a["id"]) for a in members], axis=1).reindex(mv.index)
+        z = pd.concat([a["z63"].rename(a["id"]) for a in members], axis=1, sort=True).reindex(mv.index)
         unit = "%" if members[0]["kind"] == "price" else "bp"
         row = {"name": label, "unit": unit, "n": len(members), "from": mv.index[0].date().isoformat()}
         for h in (1, 5):

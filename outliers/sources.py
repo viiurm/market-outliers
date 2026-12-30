@@ -168,7 +168,7 @@ def yahoo(symbols: list[str], batch: int = 80) -> tuple[pd.DataFrame, pd.DataFra
         print("yahoo missing:", todo)
 
     def join(parts):
-        d = pd.concat(parts, axis=1)
+        d = pd.concat(parts, axis=1, sort=True)
         d = d.loc[:, ~d.columns.duplicated()].sort_index()
         d.index = pd.to_datetime(d.index).tz_localize(None).normalize()
         return d
