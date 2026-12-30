@@ -1,0 +1,176 @@
+"""The maths behind the screener. Pure functions, no downloads, so it is easy to test.
+
+A "move" is one day's change: a log return for prices, a change in basis points for
+yields and spreads. A z-score asks how big today's move is compared with the moves
+in the window BEFORE today. Today is left out of its own yardstick on purpose: a
+huge move would otherwise inflate the standard deviation it is being measured by.
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pandas as pd
+
+# Trading days in each lookback the dashboard offers.
+WINDOWS = {"1w": 5, "1m": 21, "3m": 63, "6m": 126, "1y": 252, "5y": 1260, "10y": 2520}
+DEFAULT_WINDOW = "3m"
+
+# How much of a window must exist before we trust it. A ten-year window will be a
+# few days short because of holidays, so 100% would reject almost everything.
+MIN_COVERAGE = 0.9
+
+
+def moves(levels: pd.Series | pd.DataFrame, kind: str):
+    """Daily changes. kind='price' gives log returns, kind='yield' gives bp changes."""
+    if kind == "price":
+        return np.log(levels / levels.shift(1))
+    if kind == "yield":  # levels are in percent, so 1 percentage point = 100bp
+        return (levels - levels.shift(1)) * 100.0
+    raise ValueError(f"unknown kind: {kind}")
+
+
+def zscores(mv: pd.Series | pd.DataFrame, n: int):
+    """z-score of every day's move against the n moves before it."""
+    need = n if n <= 5 else max(5, math.ceil(n * MIN_COVERAGE))
+    prior = mv.shift(1)
+    mean = prior.rolling(n, min_periods=need).mean()
+    sd = prior.rolling(n, min_periods=need).std(ddof=1)
+    # Below this the series is effectively frozen and the ratio is meaningless.
+    sd = sd.where(sd > 1e-9)
+    return (mv - mean) / sd
+
+
+def latest_z(mv: pd.Series) -> dict[str, float | None]:
+    """Latest day's z-score for every window. None where there isn't enough history."""
+    mv = mv.dropna()
+    out: dict[str, float | None] = {}
+    for name, n in WINDOWS.items():
+        need = n if n <= 5 else max(5, math.ceil(n * MIN_COVERAGE))
+        prior = mv.iloc[:-1].tail(n)
+        if len(prior) < need:
+            out[name] = None
+            continue
+        sd = prior.std(ddof=1)
+        out[name] = None if not sd > 1e-9 else float((mv.iloc[-1] - prior.mean()) / sd)
+    return out
+
+
+def biggest_since(mv: pd.Series):
+    """Last earlier date with a move at least this large in the same direction.
+
+    Returns (date or None, trading days ago or None). None means today's move is the
+    largest in the whole history we hold.
+    """
+    mv = mv.dropna()
+    if len(mv) < 2:
+        return None, None
+    today, before = mv.iloc[-1], mv.iloc[:-1]
+    hits = before[before >= today] if today >= 0 else before[before <= today]
+    if hits.empty:
+        return None, None
+    d = hits.index[-1]
+    return d, int(len(mv) - 1 - mv.index.get_loc(d))
+
+
+def _t_two_sided(t: float, df: int) -> float:
+    """P(|T| > t) for Student's t, by numerical integration (keeps scipy out)."""
+    c = math.exp(math.lgamma((df + 1) / 2) - math.lgamma(df / 2)) / math.sqrt(df * math.pi)
+    x = np.linspace(0, t, 20001)
+    y = c * (1 + x**2 / df) ** (-(df + 1) / 2)
+    area = float(np.sum((y[1:] + y[:-1]) / 2) * (x[1] - x[0]))
+    return max(0.0, 1 - 2 * area)
+
+
+def chance_rate(threshold: float, n: int) -> float:
+    """Share of ordinary days expected past the threshold by luck alone.
+
+    Assumes normal moves. The mean and SD are estimated from n days, so the right
+    yardstick is Student's t with n-1 degrees of freedom, scaled by sqrt(1 + 1/n).
+    For n=5 this is about 14%, which is why the one-week view flags so much.
+    """
+    return _t_two_sided(threshold / math.sqrt(1 + 1 / n), n - 1)
+
+
+def relationship(y: pd.Series, x: pd.Series, n: int = 252) -> dict | None:
+    """Is y's latest move out of line with what x's move would normally imply?
+
+    Fits y = a + b*x on the n days before today, then scores today's miss against the
+    usual size of the misses.
+    """
+    df = pd.concat([y, x], axis=1, keys=["y", "x"]).dropna()
+    if len(df) < int(n * MIN_COVERAGE) + 1:
+        return None
+    hist, now = df.iloc[:-1].tail(n), df.iloc[-1]
+    vx = hist.x.var(ddof=1)
+    if not vx > 0 or not hist.y.var(ddof=1) > 0:
+        return None
+    b = hist.x.cov(hist.y) / vx
+    a = hist.y.mean() - b * hist.x.mean()
+    resid = hist.y - (a + b * hist.x)
+    sd = math.sqrt(float((resid**2).sum()) / (len(hist) - 2))
+    if not sd > 1e-9:
+        return None
+    expected = a + b * now.x
+    return {
+        "date": df.index[-1],
+        "corr": float(hist.x.corr(hist.y)),
+        "corr_1m": float(hist.tail(21).x.corr(hist.tail(21).y)),
+        "beta": float(b),
+        "x_move": float(now.x),
+        "actual": float(now.y),
+        "expected": float(expected),
+        "z": float((now.y - expected) / sd),
+    }
+
+
+def newey_west_t(x: np.ndarray, lags: int) -> float | None:
+    """t-stat of the mean, allowing for overlap between neighbouring observations."""
+    x = np.asarray(x, float)
+    x = x[~np.isnan(x)]
+    n = len(x)
+    if n < 20:
+        return None
+    e = x - x.mean()
+    v = float(e @ e) / n
+    for k in range(1, min(lags, n - 1) + 1):
+        v += 2 * (1 - k / (lags + 1)) * float(e[k:] @ e[:-k]) / n
+    return None if v <= 0 else float(x.mean() / math.sqrt(v / n))
+
+
+def what_next(mv: pd.DataFrame, z: pd.DataFrame, threshold: float = 2.0, horizon: int = 5) -> dict:
+    """After a big move, did the market carry on or bounce back?
+
+    Results are signed so that positive = carried on in the same direction and
+    negative = reversed. Assets that jump on the same day are not independent, so
+    each day is averaged into ONE observation before the t-stat is worked out.
+    Moves are measured relative to each asset's own average, so a rising market does
+    not make every up-move look like momentum.
+    """
+    demeaned = mv - mv.mean()
+    # Sum of the next `horizon` moves, starting the day after the event.
+    fwd = demeaned[::-1].rolling(horizon, min_periods=horizon).sum()[::-1].shift(-1)
+    out = {}
+    for side, mask in {"up": z >= threshold, "down": z <= -threshold}.items():
+        sign = 1.0 if side == "up" else -1.0
+        res = (fwd * sign).where(mask)
+        stacked = res.to_numpy().ravel()
+        stacked = stacked[~np.isnan(stacked)]
+        by_day = res.mean(axis=1).dropna()
+        out[side] = {
+            "events": int(len(stacked)),
+            "days": int(len(by_day)),
+            "mean": float(by_day.mean()) if len(by_day) else None,
+            "carried_on": float((stacked > 0).mean()) if len(stacked) else None,
+            "t": newey_west_t(by_day.to_numpy(), horizon - 1),
+        }
+    return out
+
+
+def percentile_of_last(s: pd.Series, n: int = 252) -> float | None:
+    """Where the latest value sits against the n values before it, 0 to 100."""
+    s = s.dropna()
+    prior = s.iloc[:-1].tail(n)
+    if len(prior) < 60:
+        return None
+    return float((prior < s.iloc[-1]).mean() * 100)
