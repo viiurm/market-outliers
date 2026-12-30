@@ -245,7 +245,7 @@ function charts(slot,a,S,w,own){
   const N=X.windows.find(x=>x.id===w).n,seg=h("div",{class:"seg",role:"group","aria-label":"Chart range",style:"width:max-content;margin-top:8px"},X.windows.slice(1).map(x=>h("button",{"aria-pressed":String(x.id===w),onclick:()=>charts(slot,a,S,x.id,own)},x.id)));
   const from=Math.max(0,S.d.length-N-1),d=S.d.slice(from),l=S.l.slice(from),m=S.m.slice(from),prior=m.slice(0,-1),mean=prior.reduce((p,c)=>p+c,0)/prior.length,sd=Math.sqrt(prior.reduce((p,c)=>p+(c-mean)**2,0)/(prior.length-1));
   const u=a.k==="yield"?"bp":"%",o=own&&["up","down"].map(k=>own[k].n>=20?h("p",{class:"small"},`After a big ${k==="up"?"rise":"fall"} (${own[k].n} times), it kept going the same way over the next five days ${own[k].carried}% of the time, by ${sign(own[k].mean,1)}${u} on average.`):null).filter(Boolean);
-  fill(slot,seg,plot("Level",d,l,v=>lvl(a,v),"line"),plot(`Daily move, with the ${X.threshold} standard deviation lines`,d,m,v=>sign(v,Math.abs(v)<10?1:0)+u,"bar",[mean+X.threshold*sd,mean-X.threshold*sd]),
+  fill(slot,seg,plot("Level",d,l,v=>lvl(a,v),"line"),plot(`Daily move, with the ${X.threshold} standard deviation lines`,d,m,v=>sign(a.k==="yield"?v:(Math.exp(v/100)-1)*100,1)+u,"bar",[mean+X.threshold*sd,mean-X.threshold*sd]),
     o&&o.length?h("div",{},h("h3",{},"What it did after past big moves"),...o,h("p",{class:"small dim"},"One market's history is a small sample, so treat this as a curiosity.")):"")}
 function plot(title,d,v,f,kind,lines){
   const W=Math.max(280,Math.min(688,$("#dlg").clientWidth-32)),H=W<480?170:200,L=4,R=62,T=8,B=22,n=v.length,all=lines?[...v,...lines,0]:v;let lo=Math.min(...all),hi=Math.max(...all);const pad=(hi-lo||1)*.06;lo-=pad;hi+=pad;
