@@ -1,0 +1,297 @@
+"""Everything that touches the internet. Each function returns plain pandas objects."""
+from __future__ import annotations
+
+import datetime as dt
+import html
+import io
+import json
+import re
+import time
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+from urllib.parse import quote_plus
+from zoneinfo import ZoneInfo
+
+import numpy as np
+import pandas as pd
+import requests
+
+from . import config
+
+BROWSER = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126 Safari/537.36"}
+POLITE = {"User-Agent": "market-outliers/1.0 (https://github.com/viiurm/market-outliers; personal student project)"}
+CACHE = Path(__file__).resolve().parent.parent / "data" / "universe.json"
+
+
+def get(url: str, headers=BROWSER, tries: int = 4, timeout: int = 30) -> requests.Response:
+    err: Exception | None = None
+    for i in range(tries):
+        try:
+            r = requests.get(url, headers=headers, timeout=timeout)
+            r.raise_for_status()
+            return r
+        except requests.RequestException as e:
+            err = e
+            time.sleep(1.5 * 2**i)
+    raise err  # type: ignore[misc]
+
+
+# ---------- which stocks are in each index ----------
+
+def _wiki(page: str, needs: tuple[str, ...], rows: tuple[int, int]) -> pd.DataFrame:
+    tables = pd.read_html(io.StringIO(get(f"https://en.wikipedia.org/wiki/{page}", POLITE).text))
+    for t in tables:
+        t.columns = [re.sub(r"\[.*?\]", "", str(c)).strip() for c in t.columns]
+        if all(any(n.lower() in c.lower() for c in t.columns) for n in needs) and rows[0] <= len(t) <= rows[1]:
+            return t
+    raise ValueError(f"no matching table on {page}")
+
+
+def _col(t: pd.DataFrame, word: str) -> pd.Series:
+    return t[next(c for c in t.columns if word.lower() in c.lower())].astype(str).str.strip()
+
+
+def _london(tk: str) -> str:
+    return tk.rstrip(".").replace(".", "-").replace("/", "-") + ".L"
+
+
+def universe() -> tuple[list[dict], list[str]]:
+    """Index members with sectors. Falls back to the last saved list if a page fails."""
+    saved = json.loads(CACHE.read_text()) if CACHE.exists() else {}
+    fresh, warnings = {}, []
+
+    def sp500():
+        t = _wiki("List_of_S%26P_500_companies", ("Symbol", "GICS Sector"), (480, 520))
+        return [[s.replace(".", "-"), n, g] for s, n, g in zip(_col(t, "Symbol"), _col(t, "Security"), _col(t, "GICS Sector"))]
+
+    def ftse(page, rows):
+        t = _wiki(page, ("Company", "Ticker", "sector"), rows)
+        return [[_london(s), n, g] for s, n, g in zip(_col(t, "Ticker"), _col(t, "Company"), _col(t, "sector"))]
+
+    def stoxx():
+        t = _wiki("EURO_STOXX_50", ("Ticker", "Main listing", "Sector"), (45, 55))
+        return [[s, n, g] for s, n, g in zip(_col(t, "Ticker"), _col(t, "Name"), _col(t, "Sector"))]
+
+    jobs = {"sp500": sp500, "ftse100": lambda: ftse("FTSE_100_Index", (95, 105)),
+            "ftse250": lambda: ftse("FTSE_250_Index", (235, 260)), "stoxx50": stoxx}
+    for key, job in jobs.items():
+        try:
+            fresh[key] = job()
+        except Exception as e:  # noqa: BLE001 - any failure means use the saved list
+            if key not in saved:
+                raise
+            fresh[key] = saved[key]
+            warnings.append(f"{config.STOCK_SETS[key][0]} member list could not be refreshed, using the saved one ({type(e).__name__})")
+    fresh["korea"] = [[k + ".KS", *v] for k, v in config.KOREA.items()]
+    fresh["japan"] = [[k + ".T", *v] for k, v in config.JAPAN.items()]
+    CACHE.parent.mkdir(exist_ok=True)
+    CACHE.write_text(json.dumps(fresh, ensure_ascii=False, indent=0, sort_keys=True))
+    out, seen = [], set()
+    for key, rows in fresh.items():
+        for sym, name, sector in rows:
+            if sym not in seen:
+                seen.add(sym)
+                out.append({"id": sym, "name": name, "sector": sector, "set": key})
+    return out, warnings
+
+
+# ---------- cleaning ----------
+
+def finished_only(s: pd.Series, region: str, now: dt.datetime) -> pd.Series:
+    """Drop a trading day that is still in progress, or that Yahoo has pre-dated."""
+    tz, h, m = config.CLOSES[region]
+    local = now.astimezone(ZoneInfo(tz))
+    done_today = h < 24 and local >= local.replace(hour=h, minute=m, second=0, microsecond=0) + dt.timedelta(minutes=15)
+    last = local.date() if done_today else local.date() - dt.timedelta(days=1)
+    return s[s.index.date <= last]
+
+
+def fix_units(s: pd.Series) -> pd.Series:
+    """London prices sometimes flip between pounds and pence. Undo 100x jumps."""
+    r = np.log(s / s.shift(1))
+    flips = pd.Series(0.0, index=s.index)
+    flips[(r - np.log(100)).abs() < 0.22] = 1
+    flips[(r + np.log(100)).abs() < 0.22] = -1
+    if not flips.any():
+        return s
+    level = flips.cumsum()
+    return s / 100 ** (level - level.iloc[-1])
+
+
+def drop_spikes(s: pd.Series, kind: str) -> pd.Series:
+    """Remove one-day bad prints: a huge jump that is almost exactly undone next day.
+
+    The latest day is never removed, because there is no next day to prove it wrong.
+    """
+    s = s.dropna()
+    ch = np.log(s / s.shift(1)) if kind == "price" else s.diff()
+    nxt = ch.shift(-1)
+    typical = ch.abs().rolling(63, min_periods=20, center=True).median()
+    floor = 0.03 if kind == "price" else 0.10
+    bad = (ch.abs() > (12 * typical).clip(lower=floor)) & ((ch + nxt).abs() < 0.15 * ch.abs())
+    return s[~bad.fillna(False)]
+
+
+# ---------- prices ----------
+
+def yahoo(symbols: list[str], batch: int = 80) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(close, dividend-adjusted close), ten-plus years daily."""
+    import yfinance as yf
+
+    start = (dt.date.today() - dt.timedelta(days=int(365.25 * 10.6))).isoformat()
+    closes, adjs = [], []
+
+    def pull(chunk):
+        d = yf.download(chunk, start=start, auto_adjust=False, progress=False, threads=8, group_by="column", timeout=30)
+        if d is None or d.empty:
+            return
+        closes.append(d["Close"].dropna(how="all", axis=1))
+        adjs.append(d["Adj Close"].dropna(how="all", axis=1))
+
+    todo = list(symbols)
+    for attempt in range(3):
+        size = batch if attempt == 0 else 20
+        for i in range(0, len(todo), size):
+            try:
+                pull(todo[i:i + size])
+            except Exception as e:  # noqa: BLE001
+                print("yahoo batch failed:", type(e).__name__, e)
+            time.sleep(1)
+        have = set().union(*[set(c.columns) for c in closes]) if closes else set()
+        todo = [s for s in symbols if s not in have]
+        if not todo:
+            break
+        time.sleep(15)
+    if todo:
+        print("yahoo missing:", todo)
+
+    def join(parts):
+        d = pd.concat(parts, axis=1)
+        d = d.loc[:, ~d.columns.duplicated()].sort_index()
+        d.index = pd.to_datetime(d.index).tz_localize(None).normalize()
+        return d
+    return join(closes), join(adjs)
+
+
+# ---------- bond yields ----------
+
+def cnbc_symbol(code: str, tenor: int) -> str:
+    return f"US{tenor}Y" if code == "US" else f"{code}{tenor}Y-{code}"
+
+
+def parse_cnbc(bars: list[dict]) -> pd.Series:
+    d = pd.DataFrame(bars)
+    d.index = pd.to_datetime(d["tradeTime"].str[:8])
+    d = d[["open", "high", "low", "close"]].astype(float)
+    d = d[~d.index.duplicated(keep="last")].sort_index()
+    d = d[d.index.weekday < 5]
+    # A bar with no trading range that repeats the last close is a holiday, not a quiet day.
+    holiday = (d.high == d.low) & (d.close == d.close.shift(1))
+    return d.loc[~holiday & (d.close != 0), "close"]
+
+
+def yields() -> tuple[pd.DataFrame, list[str]]:
+    start = (dt.date.today() - dt.timedelta(days=int(365.25 * 10.6))).strftime("%Y%m%d000000")
+    end = (dt.date.today() + dt.timedelta(days=1)).strftime("%Y%m%d000000")
+    jobs = [(f"{c}{t}Y", cnbc_symbol(c, t)) for c, _, ts in config.COUNTRIES for t in ts]
+
+    def one(job):
+        key, sym = job
+        try:
+            r = get(f"https://ts-api.cnbc.com/harmony/app/bars/{sym}/1D/{start}/{end}/adjusted/EST5EDT.json")
+            return key, parse_cnbc(r.json()["barData"]["priceBars"])
+        except Exception as e:  # noqa: BLE001
+            print("yield failed:", key, type(e).__name__, str(e)[:100])
+            return key, None
+
+    with ThreadPoolExecutor(4) as ex:
+        got = dict(ex.map(one, jobs))
+    missing = [k for k, v in got.items() if v is None]
+    good = {k: v for k, v in got.items() if v is not None}
+    if not good:
+        raise RuntimeError("no bond yields could be downloaded")
+    return pd.DataFrame(good).sort_index(), missing
+
+
+# ---------- headlines ----------
+
+def parse_rss(xml: bytes, limit: int = 20) -> list[dict]:
+    out = []
+    for it in ET.fromstring(xml).iter("item"):
+        title = html.unescape(it.findtext("title") or "").strip()
+        src = (it.findtext("source") or "").strip()
+        if src and title.endswith(" - " + src):
+            title = title[: -len(src) - 3]
+        try:
+            when = parsedate_to_datetime(it.findtext("pubDate") or "").astimezone(dt.timezone.utc)
+        except (TypeError, ValueError):
+            continue
+        link = (it.findtext("link") or "").strip()
+        if title and link.startswith("https://"):
+            out.append({"t": title, "s": src, "u": link, "d": when.isoformat(timespec="minutes")})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def google_news(query: str, days: int = 3) -> list[dict]:
+    q = quote_plus(f"{query} when:{days}d")
+    return parse_rss(get(f"https://news.google.com/rss/search?q={q}&hl=en-GB&gl=GB&ceid=GB:en", tries=3).content)
+
+
+def headlines(jobs: dict[str, tuple[str, tuple[str, ...]]], keep: int = 3) -> tuple[dict[str, list[dict]], int]:
+    """jobs: id -> (search, words of which at least one must be in the headline)."""
+    failed = 0
+
+    def one(item):
+        key, (query, words) = item
+        try:
+            found = google_news(query)
+        except Exception as e:  # noqa: BLE001
+            print("news failed:", key, type(e).__name__)
+            return key, None
+        time.sleep(0.4)
+        hits, seen = [], set()
+        for h in found:
+            low = h["t"].lower()
+            stem = re.sub(r"\W+", "", low)[:45]
+            if stem in seen or not any(re.search(rf"\b{re.escape(w.lower())}", low) for w in words):
+                continue
+            seen.add(stem)
+            hits.append(h)
+        return key, hits[:keep]
+
+    out = {}
+    with ThreadPoolExecutor(4) as ex:
+        for key, hits in ex.map(one, jobs.items()):
+            if hits is None:
+                failed += 1
+            elif hits:
+                out[key] = hits
+    return out, failed
+
+
+MACRO_FEEDS = [
+    ("BBC", "https://feeds.bbci.co.uk/news/business/rss.xml"),
+    ("The Guardian", "https://www.theguardian.com/uk/business/rss"),
+    ("CNBC", "https://www.cnbc.com/id/20910258/device/rss/rss.html"),
+]
+MACRO_WORDS = re.compile(
+    r"\b(inflation|interest rate|rate (cut|hike|rise)|central bank|fed\b|federal reserve|bank of england|boe\b|ecb\b|"
+    r"bank of japan|boj\b|bond|gilt|yield|treasur|gdp|recession|unemployment|jobs report|payroll|tariff|dollar|sterling|"
+    r"pound|yen\b|euro\b|oil price|budget|markets?\b|stocks|shares|ftse|wall street)", re.I)
+
+
+def macro_news(limit: int = 10) -> list[dict]:
+    items = []
+    for name, url in MACRO_FEEDS:
+        try:
+            got = parse_rss(get(url, tries=2).content, 40)
+        except Exception as e:  # noqa: BLE001
+            print("feed failed:", name, type(e).__name__)
+            continue
+        cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=40)).isoformat(timespec="minutes")
+        items += [{**h, "s": name} for h in got if h["d"] >= cutoff and MACRO_WORDS.search(h["t"])][:6]
+    return sorted(items, key=lambda h: h["d"], reverse=True)[:limit]
