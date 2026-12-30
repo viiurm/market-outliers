@@ -53,6 +53,16 @@ class TestCleaning(unittest.TestCase):
                             b("20261228", "3.1", "3.2", "3.0")])
         self.assertEqual([d.day for d in got.index], [24, 28])
 
+    def test_missing_last_day(self):
+        have, asof = daily([5.028, 5.036], end="2026-12-28"), pd.Timestamp("2026-12-29")
+        q = {"last_time": "2026-12-30T02:22:46.000-0500", "previous_day_closing": "5.064%"}
+        self.assertEqual(s.add_previous_close(have, asof, q).loc[asof], 5.064)
+        # Same close as before means yesterday was a holiday; an old quote proves nothing.
+        self.assertEqual(len(s.add_previous_close(have, asof, {**q, "previous_day_closing": "5.036%"})), 2)
+        self.assertEqual(len(s.add_previous_close(have, asof, {**q, "last_time": "2026-12-29T16:00:00"})), 2)
+        self.assertEqual(len(s.add_previous_close(have, asof, {})), 2)
+        self.assertEqual(s.merge_closes([have, daily([5.036, 5.064], end="2026-12-29")]).iloc[-1], 5.064)
+
     def test_tickers(self):
         self.assertEqual([s._london(x) for x in ("BT.A", "BA.", "VOD")], ["BT-A.L", "BA.L", "VOD.L"])
 

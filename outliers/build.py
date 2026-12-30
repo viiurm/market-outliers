@@ -365,7 +365,11 @@ def write_note(assets, md, rels, news) -> list[dict]:
     if ix:
         ix.sort(key=lambda a: -abs(a["z"][w] or 0))
         top = ix[0]
-        say("Stock indices: " + ", ".join(f"{a['name']} {a['move']:+.1f}%" for a in sorted(ix, key=lambda a: -a["move"])) +
+        # Asia has already closed today by the time this runs, so say which day each group is for.
+        days = sorted({a["date"] for a in ix})
+        listed = "; ".join((f"{d:%A}: " if len(days) > 1 else "") + ", ".join(
+            f"{a['name']} {a['move']:+.1f}%" for a in sorted(ix, key=lambda a: -a["move"]) if a["date"] == d) for d in days)
+        say("Stock indices. " + listed +
             (f". {top['name']} stood out most, at {top['z'][w]:+.1f} standard deviations." if abs(top["z"][w] or 0) >= config.THRESHOLD
              else ". None of them was outside its normal range."), top["id"])
     for cls, what in (("yield", "government bond yield"), ("spread", "curve or spread"), ("fx", "currency pair")):
@@ -420,7 +424,7 @@ def main() -> None:
     close, adj = sources.yahoo(symbols)
     regions = {s: reg for s, _, reg in config.INDICES} | {u["id"]: config.STOCK_SETS[u["set"]][2] for u in uni}
     sources.fill_late(close, adj, regions, now)
-    ylds, _ = sources.yields()
+    ylds, _ = sources.yields(asof)
     assets = make_assets(uni, close, adj, ylds, now)
     score(assets, asof)
     skipped = hold_back_gaps(assets, regions)

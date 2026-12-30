@@ -242,19 +242,57 @@ def parse_cnbc(bars: list[dict]) -> pd.Series:
     return d.loc[~holiday & (d.close != 0), "close"]
 
 
-def yields() -> tuple[pd.DataFrame, list[str]]:
-    start = (dt.date.today() - dt.timedelta(days=int(365.25 * 10.6))).strftime("%Y%m%d000000")
-    end = (dt.date.today() + dt.timedelta(days=1)).strftime("%Y%m%d000000")
+def merge_closes(parts: list[pd.Series]) -> pd.Series:
+    """Combine answers to the same question. Where they overlap, the later answer wins."""
+    d = pd.concat(parts)
+    return d[~d.index.duplicated(keep="last")].sort_index()
+
+
+def add_previous_close(s: pd.Series, asof: pd.Timestamp, quote: dict) -> pd.Series:
+    """Backup for a missing last day: today's live quote says where yesterday closed.
+
+    If that equals the last close we hold, yesterday was a holiday and there is nothing to add.
+    """
+    try:
+        traded = pd.Timestamp(quote["last_time"][:10])
+        prev = float(quote["previous_day_closing"].rstrip("%"))
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return s
+    next_day = asof + pd.offsets.BDay(1)
+    if s.index[-1] >= asof or traded != next_day or prev <= -5 or prev == 0 or abs(prev - s.iloc[-1]) < 0.0006:
+        return s
+    return pd.concat([s, pd.Series([prev], index=[asof])])
+
+
+def yields(asof: dt.date | None = None) -> tuple[pd.DataFrame, list[str]]:
+    """Daily closes for every bond. The source sometimes leaves the newest day out of one answer
+    and includes it in the next, so keep asking with a different range until it shows up."""
+    want = pd.Timestamp(asof) if asof else None
+    today = dt.date.today()
+    end = (today + dt.timedelta(days=1)).strftime("%Y%m%d000000")
+    long = int(365.25 * 10.6)
     jobs = [(f"{c}{t}Y", cnbc_symbol(c, t)) for c, _, ts in config.COUNTRIES for t in ts]
+
+    def ask(sym, days):
+        start = (today - dt.timedelta(days=days)).strftime("%Y%m%d000000")
+        r = get(f"https://ts-api.cnbc.com/harmony/app/bars/{sym}/1D/{start}/{end}/adjusted/EST5EDT.json")
+        return parse_cnbc(r.json()["barData"]["priceBars"])
 
     def one(job):
         key, sym = job
         try:
-            r = get(f"https://ts-api.cnbc.com/harmony/app/bars/{sym}/1D/{start}/{end}/adjusted/EST5EDT.json")
-            return key, parse_cnbc(r.json()["barData"]["priceBars"])
+            parts = [ask(sym, long)]
         except Exception as e:  # noqa: BLE001
             print("yield failed:", key, type(e).__name__, str(e)[:100])
             return key, None
+        for days in (45, long - 7, 30):
+            if want is None or merge_closes(parts).index[-1] >= want:
+                break
+            try:
+                parts.append(ask(sym, days))
+            except Exception as e:  # noqa: BLE001
+                print("yield retry failed:", key, type(e).__name__)
+        return key, merge_closes(parts)
 
     with ThreadPoolExecutor(4) as ex:
         got = dict(ex.map(one, jobs))
@@ -262,6 +300,19 @@ def yields() -> tuple[pd.DataFrame, list[str]]:
     good = {k: v for k, v in got.items() if v is not None}
     if not good:
         raise RuntimeError("no bond yields could be downloaded")
+    behind = {cnbc_symbol(c, t): f"{c}{t}Y" for c, _, ts in config.COUNTRIES for t in ts
+              if want is not None and f"{c}{t}Y" in good and good[f"{c}{t}Y"].index[-1] < want}
+    if behind:
+        try:
+            j = get("https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=" + "|".join(behind) +
+                    "&requestMethod=itv&noform=1&fund=1&output=json").json()
+            for q in j["FormattedQuoteResult"]["FormattedQuote"]:
+                k = behind.get(q.get("symbol"))
+                if k:
+                    good[k] = add_previous_close(good[k], want, q)
+        except Exception as e:  # noqa: BLE001
+            print("bond quotes failed:", type(e).__name__)
+        print("yields behind:", {k: str(good[k].index[-1].date()) for k in behind.values()})
     return pd.DataFrame(good).sort_index(), missing
 
 

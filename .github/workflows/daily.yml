@@ -12,7 +12,7 @@ on:
         default: true
   push:
     branches: [main]
-    paths-ignore: ["data/**", "**.md"]
+    paths-ignore: ["data/**", "**.md", "check_*.py", ".github/workflows/check.yml"]
 permissions:
   contents: write
 concurrency:
