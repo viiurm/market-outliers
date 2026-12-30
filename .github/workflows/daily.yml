@@ -1,29 +1,47 @@
 name: Morning run
 on:
+  schedule:  # UTC. One of the two lands just after 6am in London, summer or winter.
+    - cron: "13 5 * * 1-5"
+    - cron: "13 6 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      email:
+        description: Send the email too
+        type: boolean
+        default: true
   push:
     branches: [main]
-    paths-ignore: ["data/**", "README.md"]
-  workflow_dispatch:
+    paths-ignore: ["data/**", "**.md"]
 permissions:
   contents: write
-  pages: write
-  id-token: write
 concurrency:
   group: morning
   cancel-in-progress: false
+env:
+  PAGE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: {python-version: "3.12", cache: pip}
       - run: pip install -q -r requirements.txt
       - run: python -m unittest -q
-      - run: python -m outliers.build
-      - name: Publish the page
+      - name: Wait for the right moment
+        id: clock
         run: |
+          if [ "${{ github.event_name }}" != schedule ]; then echo "go=run" >> "$GITHUB_OUTPUT"; exit 0; fi
+          last=$(git ls-remote --exit-code origin gh-pages >/dev/null 2>&1 && git fetch -q --depth 1 origin gh-pages && git show FETCH_HEAD:data.json | python -c "import json,sys; print(json.load(sys.stdin)['built'])" || true)
+          echo "go=$(python -m outliers.wait "$last")" >> "$GITHUB_OUTPUT"
+      - name: Score the markets
+        if: steps.clock.outputs.go == 'run'
+        run: python -m outliers.build
+      - name: Publish the page
+        if: steps.clock.outputs.go == 'run'
+        run: |
+          cp site/* build/
           touch build/.nojekyll
           cd build
           git init -q -b gh-pages
@@ -32,3 +50,18 @@ jobs:
           git add -A
           git commit -qm "Dashboard $(date -u +%F)"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" gh-pages
+      - name: Keep the record of flagged moves
+        if: steps.clock.outputs.go == 'run'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet && exit 0
+          git commit -qm "Record flagged moves for $(date -u +%F)"
+          git pull -q --rebase origin main && git push -q origin HEAD:main
+      - name: Email
+        if: steps.clock.outputs.go == 'run' && (github.event_name == 'schedule' || inputs.email)
+        env:
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+        run: python -m outliers.email_alert ${{ github.event_name == 'schedule' && '07:00' || '' }}

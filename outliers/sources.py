@@ -199,25 +199,29 @@ def fill_late(close: pd.DataFrame, adj: pd.DataFrame, regions: dict[str, str], n
             when = pd.Timestamp(m["regularMarketTime"], unit="s", tz="UTC") if not isinstance(m["regularMarketTime"], pd.Timestamp) \
                 else m["regularMarketTime"]
             local = when.tz_convert(m["exchangeTimezoneName"])
-            return s, local.normalize().tz_localize(None), float(m["regularMarketPrice"])
+            got = {local.normalize().tz_localize(None): float(m["regularMarketPrice"])}
+            if s.startswith("^"):  # an index has no closing auction, so its last hourly value is its close
+                hourly = tk.history(period="5d", interval="60m")["Close"].dropna()
+                for day, px in hourly.groupby(hourly.index.tz_localize(None).normalize()).last().items():
+                    got.setdefault(day, float(px))
+            return s, got
         except Exception as e:  # noqa: BLE001
             print("late fill failed:", s, type(e).__name__, str(e)[:80])
-            return s, None, None
+            return s, {}
 
     filled = []
     with ThreadPoolExecutor(6) as ex:
-        for s, day, px in ex.map(one, late):
-            if day is None or not px or day <= close[s].dropna().index[-1]:
-                continue
-            if not len(finished_only(pd.Series([px], index=[day]), regions[s], now)):
-                continue
-            prev = close[s].dropna().iloc[-1]
-            ratio = adj[s].dropna().iloc[-1] / prev
-            close.loc[day, s], adj.loc[day, s] = px, px * ratio
-            filled.append(s)
+        for s, got in ex.map(one, late):
+            for day, px in sorted(got.items()):
+                have = close[s].dropna()
+                if not px or day <= have.index[-1] or not len(finished_only(pd.Series([px], index=[day]), regions[s], now)):
+                    continue
+                ratio = adj[s].dropna().iloc[-1] / have.iloc[-1]
+                close.loc[day, s], adj.loc[day, s] = px, px * ratio
+                filled.append(s)
     close.sort_index(inplace=True)
     adj.sort_index(inplace=True)
-    print(f"late prices: {len(late)} symbols behind, {len(filled)} filled from the latest quote")
+    print(f"late prices: {len(late)} symbols behind, {len(set(filled))} filled from the latest quote")
     return filled
 
 
