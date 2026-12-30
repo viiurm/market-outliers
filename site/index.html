@@ -55,7 +55,8 @@ select,input[type=search]{background:var(--card);border:1px solid var(--axis);bo
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 table{border-collapse:separate;border-spacing:2px;font-size:14px;width:100%}
 th{font-weight:500;color:var(--dim);text-align:left;padding:4px 8px 4px 0;white-space:nowrap}th.n,td.n{text-align:right}
-.heat td{padding:0;min-width:62px}
+.heat td{padding:0;width:20%}
+@media(max-width:480px){.heat .cell{padding:6px 4px;font-size:13px}.heat th{font-size:13px;padding-right:4px;white-space:normal}}
 .cell{width:100%;border:0;border-radius:6px;padding:7px 8px;text-align:right;cursor:pointer;font-variant-numeric:tabular-nums;line-height:1.25;min-height:46px;font-size:14px}
 .cell small{display:block;font-size:12px;opacity:.85}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:2px}.tiles .cell{text-align:left}
@@ -131,8 +132,8 @@ const paint=z=>{const c=heat(z);return `background:${c.bg};color:${c.ink}`};
 
 function strip(z){ // where the move sits against the normal range, capped at six
   const W=300,x=v=>W/2+Math.max(-6,Math.min(6,v))*(W/2-8)/6,col=z>=0?"var(--up)":"var(--down)";
-  const g=s("svg",{viewBox:`0 0 ${W} 14`,"aria-hidden":"true",preserveAspectRatio:"none",style:"height:14px"});
-  g.append(s("rect",{x:x(-st.t),y:4,width:x(st.t)-x(-st.t),height:6,rx:3,fill:"var(--band)"}),s("line",{x1:x(0),x2:x(0),y1:2,y2:12,stroke:"var(--axis)","stroke-width":1}),
+  const g=s("svg",{viewBox:`0 0 ${W} 14`,"aria-hidden":"true",preserveAspectRatio:"none",style:"height:14px;width:100%"});
+  g.append(s("line",{x1:x(-6),x2:x(6),y1:7,y2:7,stroke:"var(--line)","stroke-width":1}),s("rect",{x:x(-st.t),y:4,width:x(st.t)-x(-st.t),height:6,rx:3,fill:"var(--band)"}),s("line",{x1:x(0),x2:x(0),y1:2,y2:12,stroke:"var(--axis)","stroke-width":1}),
     s("line",{x1:x(0),x2:x(z),y1:7,y2:7,stroke:col,"stroke-width":2,"vector-effect":"non-scaling-stroke"}),s("line",{x1:x(z),x2:x(z),y1:7,y2:7.01,stroke:col,"stroke-width":10,"stroke-linecap":"round","vector-effect":"non-scaling-stroke"}));
   return g}
 function since(a){if(a.since==null)return "Biggest in the data";if(a.ago<21)return "";return `Biggest ${a.m>=0?"rise":"fall"} since ${fd(a.since,true)}`}
@@ -246,7 +247,7 @@ function charts(slot,a,S,w,own){
   slot.replaceChildren(seg,plot("Level",d,l,v=>lvl(a,v),"line"),plot(`Daily move, with the ${X.threshold} standard deviation lines`,d,m,v=>sign(v,Math.abs(v)<10?1:0)+u,"bar",[mean+X.threshold*sd,mean-X.threshold*sd]),
     o&&o.length?h("div",{},h("h3",{},"What it did after past big moves"),...o,h("p",{class:"small dim"},"One market's history is a small sample, so treat this as a curiosity.")):"")}
 function plot(title,d,v,f,kind,lines){
-  const W=640,H=190,L=4,R=62,T=8,B=22,n=v.length,all=lines?[...v,...lines,0]:v;let lo=Math.min(...all),hi=Math.max(...all);const pad=(hi-lo||1)*.06;lo-=pad;hi+=pad;
+  const W=Math.max(280,Math.min(688,$("#dlg").clientWidth-32)),H=W<480?170:200,L=4,R=62,T=8,B=22,n=v.length,all=lines?[...v,...lines,0]:v;let lo=Math.min(...all),hi=Math.max(...all);const pad=(hi-lo||1)*.06;lo-=pad;hi+=pad;
   const x=i=>L+(kind==="bar"?(i+.5)/n:i/Math.max(1,n-1))*(W-L-R),y=q=>T+(hi-q)/(hi-lo)*(H-T-B),g=s("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":title});
   const tick=(q,t,hide)=>{g.append(s("line",{x1:L,x2:W-R,y1:y(q),y2:y(q),stroke:"var(--line)","stroke-width":1}));if(!hide){const e=s("text",{x:W-R+8,y:y(q)+4});e.textContent=t;g.append(e)}};
   if(kind==="line"){const raw=(hi-lo)/4,p=10**Math.floor(Math.log10(raw)),stp=[1,2,2.5,5,10].map(k=>k*p).find(k=>k>=raw);for(let q=Math.ceil(lo/stp)*stp;q<=hi;q+=stp)tick(q,f(q));

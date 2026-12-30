@@ -295,6 +295,7 @@ def google_news(query: str, days: int = 3) -> list[dict]:
 JUNK = re.compile(r"stock (price|quote)|quote (&|and) history|share price (today|live)|price and forecast|form 8|holding\(s\)|"
                   r"voting rights|director/pdmr|transaction in own|net asset value|dividend analysis|true worth|price target history|"
                   r"^reg - |block listing|total voting", re.I)
+PROMO = re.compile(r"kalkine|marketbeat|stocktwits|simplywall|zacks|trefis|gurufocus|newsbreak", re.I)
 MOVED = re.compile(r"\b(shares?|stock|yields?|currency|price)\b.*\b(rise|rises|rose|jump|jumps|soar|soars|surge|surges|gain|gains|climb|climbs|rally|rallies|"
                    r"fall|falls|fell|drop|drops|slump|slumps|slide|slides|plunge|plunges|sink|sinks|tumble|tumbles|lower|higher|down|up|"
                    r"underperforms|outperforms)\b|\b(why|after|as)\b", re.I)
@@ -308,6 +309,8 @@ def headlines(jobs: dict[str, tuple[str, tuple[str, ...]]], keep: int = 3) -> tu
         key, (query, words) = item
         try:
             found = google_news(query)
+            if not found and query.startswith('"'):  # nothing about the shares, so try the name alone
+                found = google_news(query.split('" ')[0] + '"')
         except Exception as e:  # noqa: BLE001
             print("news failed:", key, type(e).__name__)
             return key, None
@@ -316,13 +319,13 @@ def headlines(jobs: dict[str, tuple[str, tuple[str, ...]]], keep: int = 3) -> tu
         for h in found:
             low = h["t"].lower()
             stem = re.sub(r"\W+", "", low)[:45]
-            if stem in seen or JUNK.search(h["t"]) or not any(re.search(rf"\b{re.escape(w.lower())}", low) for w in words):
+            if stem in seen or JUNK.search(h["t"]) or PROMO.search(h["s"]) or not any(re.search(rf"\b{re.escape(w.lower())}", low) for w in words):
                 continue
             seen.add(stem)
             hits.append(h)
         # Headlines that talk about a move come first, then the newest.
         hits.sort(key=lambda h: h["d"], reverse=True)
-        hits.sort(key=lambda h: not MOVED.search(h["t"]))
+        hits.sort(key=lambda h: (not MOVED.search(h["t"]), not h["s"].startswith(TRUSTED)))
         return key, hits[:keep]
 
     out = {}
@@ -362,7 +365,7 @@ def macro_news(limit: int = 12) -> list[dict]:
         items += [{**h, "s": name} for h in got if h["d"] >= cutoff and MACRO_WORDS.search(h["t"])][:6]
     for q in MACRO_SEARCHES:
         try:
-            items += [h for h in google_news(q, 1) if any(h["s"].startswith(s) for s in TRUSTED) and not JUNK.search(h["t"])][:4]
+            items += [h for h in google_news(q, 1) if h["s"].startswith(TRUSTED) and not JUNK.search(h["t"])][:4]
         except Exception as e:  # noqa: BLE001
             print("macro search failed:", q, type(e).__name__)
     out, seen = [], set()
