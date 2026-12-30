@@ -36,11 +36,12 @@ class TestClock(unittest.TestCase):
         return wait.should_run(dt.datetime(*a, tzinfo=UTC), last)
 
     def test_one_run_in_winter_and_summer(self):
-        # Schedules fire at 05:13 and 06:13 UTC.
-        self.assertFalse(self.go(2026, 12, 30, 5, 13))
-        self.assertTrue(self.go(2026, 12, 30, 6, 13))
-        self.assertTrue(self.go(2026, 7, 1, 5, 13))
-        self.assertFalse(self.go(2026, 7, 1, 6, 13, last="2026-07-01T05:52+00:00"))
+        self.assertFalse(self.go(2026, 12, 30, 4, 47))
+        self.assertTrue(self.go(2026, 12, 30, 5, 23))
+        self.assertFalse(self.go(2026, 12, 30, 7, 23, last="2026-12-30T06:50+00:00"))
+        self.assertTrue(self.go(2026, 7, 1, 4, 23))
+        self.assertFalse(self.go(2026, 7, 1, 6, 23, last="2026-07-01T05:50+00:00"))
+        self.assertFalse(self.go(2026, 12, 30, 10, 5))
 
     def test_late_start_and_test_runs(self):
         self.assertTrue(self.go(2026, 12, 30, 7, 40))

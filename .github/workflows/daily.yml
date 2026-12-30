@@ -1,8 +1,9 @@
 name: Morning run
 on:
-  schedule:  # UTC. One of the two lands just after 6am in London, summer or winter.
-    - cron: "13 5 * * 1-5"
-    - cron: "13 6 * * 1-5"
+  schedule:
+    # UTC. GitHub often starts these late or drops them, so there are several chances each
+    # morning. outliers/wait.py lets only the first one through and the rest stop in seconds.
+    - cron: "23,47 4-8 * * 1-5"
   workflow_dispatch:
     inputs:
       email:
@@ -22,19 +23,21 @@ env:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: {python-version: "3.12", cache: pip}
-      - run: pip install -q -r requirements.txt
-      - run: python -m unittest -q
       - name: Wait for the right moment
         id: clock
         run: |
           if [ "${{ github.event_name }}" != schedule ]; then echo "go=run" >> "$GITHUB_OUTPUT"; exit 0; fi
           last=$(git ls-remote --exit-code origin gh-pages >/dev/null 2>&1 && git fetch -q --depth 1 origin gh-pages && git show FETCH_HEAD:data.json | python -c "import json,sys; print(json.load(sys.stdin)['built'])" || true)
           echo "go=$(python -m outliers.wait "$last")" >> "$GITHUB_OUTPUT"
+      - run: pip install -q -r requirements.txt
+        if: steps.clock.outputs.go == 'run'
+      - run: python -m unittest -q
+        if: steps.clock.outputs.go == 'run'
       - name: Score the markets
         if: steps.clock.outputs.go == 'run'
         run: python -m outliers.build

@@ -1,8 +1,9 @@
 """Decides whether this scheduled start should do the work, and waits for the right moment.
 
-GitHub schedules run on UTC and often start late, while the target is 7am in London all year.
-So the workflow is set to start twice, an hour apart, and only the one that lands in the
-06:00 hour in London (or a late one, up to 09:59) with no run yet today goes ahead.
+GitHub schedules run on UTC, often start late and are sometimes dropped, while the target is
+7am in London all year. So the workflow is set to start many times each morning. The first
+start between 05:00 and 09:59 in London waits for START and does the work. Later ones see that
+this morning's page is already built and stop.
 """
 import datetime as dt
 import sys
@@ -15,7 +16,7 @@ START = (6, 50)  # Seoul and Tokyo have closed by then in winter, and it leaves 
 
 def should_run(now: dt.datetime, last_built: str | None) -> bool:
     local = now.astimezone(LONDON)
-    if not 6 <= local.hour <= 9 or local.weekday() > 4:
+    if not 5 <= local.hour <= 9 or local.weekday() > 4:
         return False
     if last_built:
         prev = dt.datetime.fromisoformat(last_built).astimezone(LONDON)

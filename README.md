@@ -36,7 +36,7 @@ Everything is listed in `outliers/config.py`.
 ## Limits
 
 - Prices come from free, unofficial sources (Yahoo Finance and CNBC), so check a number before relying on it.
-- GitHub sometimes starts scheduled runs late, so the email can arrive after 7am.
+- GitHub sometimes starts scheduled runs late (it tries several times each morning), so the email can arrive after 7am.
 - The "after big moves" table only includes today's index members, which flatters the results, and ignores trading costs.
 - This describes past moves. It isn't investment advice.
 
