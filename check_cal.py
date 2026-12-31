@@ -1,20 +1,24 @@
-import datetime as dt, collections, time, pandas as pd, yfinance as yf
-pd.set_option("display.width",220)
-G=["US","GB","EA","EZ","EU","EMU","XM","DE","FR","IT","ES","JP","AU","CA","CH","SE","NZ","KR","CN","NO"]
-def pull(a,b):
-    out=[]
-    for off in range(0,3000,100):
-        try: e=yf.Calendars(start=a,end=b).get_economic_events_calendar(limit=100,offset=off)
-        except Exception as x: print("FAIL",a,off,type(x).__name__,str(x)[:120]); break
-        if e is None or e.empty: break
-        out.append(e.reset_index())
-        if len(e)<100: break
-        time.sleep(.4)
-    return pd.concat(out,ignore_index=True) if out else pd.DataFrame()
-for a,b in (("2026-12-08","2026-12-12"),("2026-12-15","2026-12-19"),("2026-12-29","2027-01-02")):
-    d=pull(a,b); print("=== ",a,b,d.shape,"dups",d.duplicated().sum()); print(dict(collections.Counter(d["Region"]).most_common(60)))
-    print("times",d["Event Time"].min(),d["Event Time"].max(),"midnight",(pd.to_datetime(d["Event Time"],utc=True).dt.hour==0).mean().round(2))
-    x=d[d["Region"].isin(["US","GB","JP","AU","CA","DE"]) & d["Expected"].notna()]; print(x.head(75).to_string()[:9500])
-for a,b in (("2025-12-09","2025-12-12"),("2024-06-11","2024-06-14"),("2020-06-09","2020-06-12")):
-    d=pull(a,b); print("HIST",a,d.shape); 
-    if len(d): print(d[(d["Region"]=="US")].head(12).to_string())
+import requests, json, re, collections
+from outliers.sources import BROWSER, POLITE
+def t(name,f):
+    print("=== ",name)
+    try: f()
+    except Exception as e: print("FAIL",type(e).__name__,str(e)[:200])
+def robots(h):
+    r=requests.get(f"https://{h}/robots.txt",headers=POLITE,timeout=20); print(h,r.status_code); print("\n".join(l for l in r.text.splitlines() if re.search(r"user-agent: \*|calendar|rss|content|^disallow: /$",l,re.I))[:1200])
+def mql(a,b):
+    r=requests.post("https://www.mql5.com/en/economic-calendar/content",headers={**BROWSER,"X-Requested-With":"XMLHttpRequest","Referer":"https://www.mql5.com/en/economic-calendar"},data={"date_mode":"1","from":a,"to":b,"importance":"15","currencies":"262143"},timeout=40)
+    print(r.status_code,r.headers.get("content-type"),len(r.content)); j=r.json(); print(len(j),collections.Counter(x.get("CurrencyCode") for x in j)); print(json.dumps(j[0])[:900])
+    for x in j:
+        if x.get("Importance")=="high": print({k:x.get(k) for k in ("EventName","CurrencyCode","FullDate","ActualValue","ForecastValue","PreviousValue","OldPreviousValue","Importance","Processed")})
+def rss():
+    r=requests.get("https://www.myfxbook.com/rss/forex-economic-calendar-events",headers=BROWSER,timeout=30); print(r.status_code,r.headers.get("content-type"),len(r.content)); print(r.text[:2500])
+def ff():
+    j=requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.json",headers=BROWSER,timeout=30).json(); print(len(j)); [print(x) for x in j if x["impact"] in("High","Medium","Holiday")]
+def te():
+    r=requests.get("https://api.tradingeconomics.com/calendar?c=guest:guest&f=json",headers=POLITE,timeout=30); print(r.status_code,r.text[:700])
+for h in ("www.mql5.com","www.myfxbook.com","nfs.faireconomy.media","tradingeconomics.com"): t("robots "+h,lambda: robots(h))
+t("mql week",lambda: mql("2026-12-28T00:00:00","2027-01-09T23:59:59"))
+t("mql cpi week",lambda: mql("2026-12-07T00:00:00","2026-12-12T23:59:59"))
+t("mql 2019",lambda: mql("2019-06-03T00:00:00","2019-06-08T23:59:59"))
+t("myfxbook",rss); t("ff",ff); t("te",te)
