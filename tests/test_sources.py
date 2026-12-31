@@ -63,6 +63,15 @@ class TestCleaning(unittest.TestCase):
         self.assertEqual(len(s.add_previous_close(have, asof, {})), 2)
         self.assertEqual(s.merge_closes([have, daily([5.036, 5.064], end="2026-12-29")]).iloc[-1], 5.064)
 
+    def test_hourly_close_needs_the_last_hour(self):
+        full = pd.Series(range(24), index=pd.date_range("2026-12-29", periods=24, freq="h", tz="UTC"), dtype=float)
+        partial = pd.Series(range(21), index=pd.date_range("2026-12-30", periods=21, freq="h", tz="UTC"), dtype=float)
+        got = s.hourly_closes(pd.concat([full, partial]), "24H")
+        self.assertEqual({str(k.date()): v for k, v in got.items()}, {"2026-12-29": 23.0})
+        us = pd.Series([1.0, 2.0], index=pd.DatetimeIndex(["2026-12-30 14:30", "2026-12-30 20:30"], tz="UTC"))
+        self.assertEqual(list(s.hourly_closes(us, "US")), [2.0])
+        self.assertEqual(len(s.hourly_closes(us.iloc[:1], "US")), 0)
+
     def test_tickers(self):
         self.assertEqual([s._london(x) for x in ("BT.A", "BA.", "VOD")], ["BT-A.L", "BA.L", "VOD.L"])
 
