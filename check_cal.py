@@ -1,19 +1,20 @@
-import json, datetime as dt, requests, collections
-from outliers.sources import BROWSER
-def nas(d):
-    r=requests.get(f"https://api.nasdaq.com/api/calendar/economicevents?date={d}",headers={**BROWSER,"Accept":"application/json, text/plain, */*","Origin":"https://www.nasdaq.com","Referer":"https://www.nasdaq.com/"},timeout=40)
-    return r.status_code,(r.json().get("data") or {}).get("rows") or []
-for d in ("2026-12-16","2026-12-17","2026-12-30","2026-12-31","2027-01-05","2027-01-08","2027-01-13","2027-01-29"):
-    try:
-        c,rows=nas(d); print("NASDAQ",d,c,len(rows),dict(collections.Counter(x["country"] for x in rows).most_common(14)))
-        for x in [x for x in rows if x["country"] in ("United States","United Kingdom","Euro Zone","Germany","Japan","Australia")][:9]: print("   ",{k:(v or "")[:60] for k,v in x.items()})
-    except Exception as e: print("NASDAQ",d,"FAIL",type(e).__name__,str(e)[:200])
-for f in ("thisweek","nextweek"):
-    try:
-        r=requests.get(f"https://nfs.faireconomy.media/ff_calendar_{f}.json",headers=BROWSER,timeout=30); print("FF",f,r.status_code,len(r.content)); print(r.json()[:4])
-    except Exception as e: print("FF",f,"FAIL",str(e)[:120])
-import yfinance as yf; print("yf",yf.__version__)
-try:
-    c=yf.Calendars(start="2026-12-28",end="2027-01-09"); e=c.get_economic_events_calendar(limit=100); print(e.shape); print(e.to_string()[:5000])
-except Exception as e: print("YF FAIL",type(e).__name__,str(e)[:300])
-h=yf.download(["BTC-USD","ETH-USD","SOL-USD","XRP-USD","BNB-USD","DOGE-USD"],period="10y",progress=False,auto_adjust=False)["Close"]; print(h.tail(4).to_string()); print({k:str(h[k].first_valid_index())[:10] for k in h})
+import datetime as dt, collections, time, pandas as pd, yfinance as yf
+pd.set_option("display.width",220)
+G=["US","GB","EA","EZ","EU","EMU","XM","DE","FR","IT","ES","JP","AU","CA","CH","SE","NZ","KR","CN","NO"]
+def pull(a,b):
+    out=[]
+    for off in range(0,3000,100):
+        try: e=yf.Calendars(start=a,end=b).get_economic_events_calendar(limit=100,offset=off)
+        except Exception as x: print("FAIL",a,off,type(x).__name__,str(x)[:120]); break
+        if e is None or e.empty: break
+        out.append(e.reset_index())
+        if len(e)<100: break
+        time.sleep(.4)
+    return pd.concat(out,ignore_index=True) if out else pd.DataFrame()
+for a,b in (("2026-12-08","2026-12-12"),("2026-12-15","2026-12-19"),("2026-12-29","2027-01-02")):
+    d=pull(a,b); print("=== ",a,b,d.shape,"dups",d.duplicated().sum()); print(dict(collections.Counter(d["Region"]).most_common(60)))
+    print("times",d["Event Time"].min(),d["Event Time"].max(),"midnight",(pd.to_datetime(d["Event Time"],utc=True).dt.hour==0).mean().round(2))
+    x=d[d["Region"].isin(["US","GB","JP","AU","CA","DE"]) & d["Expected"].notna()]; print(x.head(75).to_string()[:9500])
+for a,b in (("2025-12-09","2025-12-12"),("2024-06-11","2024-06-14"),("2020-06-09","2020-06-12")):
+    d=pull(a,b); print("HIST",a,d.shape); 
+    if len(d): print(d[(d["Region"]=="US")].head(12).to_string())
