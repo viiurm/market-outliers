@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import config, sources, stats
+from . import config, econ, sources, stats
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "build"
@@ -69,6 +69,13 @@ def make_assets(uni, close, adj, ylds, now) -> dict[str, dict]:
     for s, n in config.CONTEXT:
         if s in close:
             add(s, n, "other", "Commodities and VIX", None, "price", "US" if s == "^VIX" else "24H", close[s], close[s])
+    for s, n in config.CRYPTO:
+        if s in close:
+            # Coins trade at weekends too. Weekday closes keep them comparable with everything else,
+            # so a Monday move covers the weekend, as it does for stocks and FX.
+            c = close[s].dropna()
+            c = c[c.index.weekday < 5]
+            add(s, n, "crypto", "Crypto", None, "price", "24H", c, c)
     for u in uni:
         if u["id"] in close and u["id"] in adj:
             label, bench, reg = config.STOCK_SETS[u["set"]]
@@ -156,6 +163,13 @@ def explain(a: dict, assets: dict, sector_median: dict) -> str:
             return ""
         lead = x if abs(x["raw"]) >= abs(y["raw"]) else y
         return f"Led by {lead['name']} ({x['name']} {x['raw']:+.1f}bp, {y['name']} {y['raw']:+.1f}bp)"
+    if a["cls"] == "crypto":
+        others = [x["move"] for x in assets.values() if x["cls"] == "crypto" and x["id"] != a["id"] and x["date"] == a["date"]]
+        if len(others) < 3:
+            return ""
+        med = float(np.median(others))
+        shared = med * np.sign(a["raw"]) >= 0.5 * abs(a["move"])
+        return f"{'Moved with the other coins' if shared else 'Mostly specific to this coin'} (their median {med:+.1f}%)"
     if a["cls"] == "fx" and a["name"][:3] != a["name"][4:]:
         base, quote = a["name"].split("/")
         # Each currency's average move against the dollar, positive = stronger.
@@ -219,6 +233,8 @@ def search_for(a: dict) -> tuple[str, tuple[str, ...]]:
         b, q = a["name"].split("/")
         other = CCY[q] if b == "USD" else CCY[b]
         return f"{other} currency", (other, a["name"], b + q)
+    if a["cls"] == "crypto":
+        return f"{a['name']} price crypto", (a["name"], a["id"].split("-")[0])
     return {"^VIX": ("VIX volatility", ("vix", "volatil")), "GC=F": ("gold price", ("gold",)), "HG=F": ("copper price", ("copper",)),
             "BZ=F": ("oil price Brent", ("oil", "brent", "crude"))}.get(a["id"], (f"{a['name']} stocks", (a["name"].split()[0],)))
 
@@ -241,7 +257,7 @@ def pick_news_jobs(assets) -> dict:
 # ---------- extras ----------
 
 MOOD_GROUPS = {"S&P 500": ("S&P 500",), "UK stocks": ("FTSE 100", "FTSE 250"), "European stocks": ("Euro Stoxx 50",),
-               "Asian stocks": ("Korea", "Japan"), "FX": ("FX",), "Bonds": None}
+               "Asian stocks": ("Korea", "Japan"), "FX": ("FX",), "Bonds": None}  # crypto is left out: it would swamp the rest
 
 
 def mood(assets, asof: dt.date) -> dict | None:
@@ -295,6 +311,7 @@ def after_big_moves(assets) -> list[dict]:
     sets = [(label, [a for a in assets.values() if a["cls"] == "stock" and a["group"] == label])
             for label, *_ in config.STOCK_SETS.values()]
     sets += [("G10 FX", [a for a in assets.values() if a["cls"] == "fx"]),
+             ("Crypto", [a for a in assets.values() if a["cls"] == "crypto"]),
              ("Government bond yields", [a for a in assets.values() if a["cls"] == "yield"]),
              ("Curves and spreads", [a for a in assets.values() if a["cls"] == "spread"])]
     out = []
@@ -347,7 +364,7 @@ def list_join(xs: list[str]) -> str:
     return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
 
 
-def write_note(assets, md, rels, news) -> list[dict]:
+def write_note(assets, md, rels, news, events, now) -> list[dict]:
     """Short paragraphs built only from the numbers above, each with an optional headline."""
     w = stats.DEFAULT_WINDOW
     out: list[dict] = []
@@ -372,7 +389,7 @@ def write_note(assets, md, rels, news) -> list[dict]:
         say("Stock indices. " + listed +
             (f". {top['name']} stood out most, at {top['z'][w]:+.1f} standard deviations." if abs(top["z"][w] or 0) >= config.THRESHOLD
              else ". None of them was outside its normal range."), top["id"])
-    for cls, what in (("yield", "government bond yield"), ("spread", "curve or spread"), ("fx", "currency pair")):
+    for cls, what in (("yield", "government bond yield"), ("spread", "curve or spread"), ("fx", "currency pair"), ("crypto", "coin")):
         xs = sorted((a for a in assets.values() if a["cls"] == cls and a["fresh"] and a["z"][w] is not None), key=lambda a: -abs(a["z"][w]))
         if not xs:
             continue
@@ -380,7 +397,11 @@ def write_note(assets, md, rels, news) -> list[dict]:
         why = a.get("why") or ""
         lead = f"{n} of {len(xs)} {what}s moved more than two standard deviations. The biggest was" if n else \
                f"No {what} moved more than two standard deviations. The closest was"
-        say(f"{lead} {a['name']}, {fmt_move(a)} ({a['z'][w]:+.1f}σ)." + (f" {why}." if why else ""), a["id"])
+        data = ""
+        if a.get("ev") is not None and n:
+            seen = [events[i] for i in (a["ev"]["home"] or a["ev"]["us"])[:2]]
+            data = (" Data that day: " + "; ".join(econ.describe(e) for e in seen) + ".") if seen else " There was no major data that day to explain it."
+        say(f"{lead} {a['name']}, {fmt_move(a)} ({a['z'][w]:+.1f}σ)." + (f" {why}." if why else "") + data, a["id"])
     cl = clusters(assets)
     if cl:
         say("Whole sectors that moved together: " + list_join([f"{c['group']} {c['sector']} ({c['hit']} of {c['of']} flagged, median {c['median']:+.1f}%)" for c in cl[:3]]) + ".")
@@ -395,6 +416,12 @@ def write_note(assets, md, rels, news) -> list[dict]:
         b = broken[0]
         u = lambda k: "bp" if k == "yield" else "%"  # noqa: E731
         say(f"Out of step: {b['y']} moved {b['actual']:+.1f}{u(b['yu'])} when {b['x']}'s {b['xmove']:+.1f}{u(b['xu'])} would normally mean about {b['expected']:+.1f}{u(b['yu'])}.")
+    today = now.astimezone(LONDON).date().isoformat()
+    due = [e for e in events if e["main"] and econ.local_day(e, "Europe/London") == today and e["t"] > now.isoformat()]
+    if due:
+        due.sort(key=lambda e: (not e["e"], e["t"]))
+        clock = lambda e: dt.datetime.fromisoformat(e["t"]).astimezone(LONDON).strftime("%H:%M")  # noqa: E731
+        say("Still to come today: " + list_join([f"{econ.describe(e)} at {clock(e)}" for e in sorted(due[:4], key=lambda e: e["t"])]) + ".")
     return out
 
 
@@ -419,11 +446,12 @@ def main() -> None:
     now = dt.datetime.now(dt.timezone.utc)
     asof = previous_weekday(now.astimezone(LONDON).date())
     uni, warnings = sources.universe()
-    symbols = [u["id"] for u in uni] + [x[0] for x in (*config.INDICES, *config.FX, *config.CONTEXT)]
+    symbols = [u["id"] for u in uni] + [x[0] for x in (*config.INDICES, *config.FX, *config.CONTEXT, *config.CRYPTO)]
     print(f"{len(symbols)} Yahoo symbols, run date {now:%Y-%m-%d %H:%M} UTC, latest full day {asof}")
     close, adj = sources.yahoo(symbols)
     regions = {s: reg for s, _, reg in config.INDICES} | {u["id"]: config.STOCK_SETS[u["set"]][2] for u in uni}
-    sources.fill_late(close, adj, regions, now)
+    around_clock = {s: "24H" for s, _ in (*config.CRYPTO, *config.FX)}
+    sources.fill_late(close, adj, regions | around_clock, now)
     ylds, _ = sources.yields(asof)
     assets = make_assets(uni, close, adj, ylds, now)
     score(assets, asof)
@@ -436,9 +464,14 @@ def main() -> None:
     if n_stock < 0.8 * len(uni) or sum(a["cls"] == "yield" for a in assets.values()) < 25:
         sys.exit(f"Too much data missing to publish: {n_stock}/{len(uni)} stocks. Keeping yesterday's page.")
 
+    events, decisions, cal_warnings = econ.load(now)
+    warnings += cal_warnings
+    results = sources.earnings(asof, now)
+    print(f"earnings dates: {sum(u['id'] in results for u in uni)} stocks")
     med = sector_medians(assets)
     for a in assets.values():
         a["why"] = explain(a, assets, med)
+        a["ev"] = econ.for_move(a, events)
     jobs = pick_news_jobs(assets)
     news, failed = sources.headlines(jobs)
     print(f"headlines: {len(news)} of {len(jobs)} found, {failed} searches failed")
@@ -448,7 +481,7 @@ def main() -> None:
     if not macro:
         warnings.append("The general news feeds did not load")
     md, rels = mood(assets, asof), relationships(assets)
-    note = write_note(assets, md, rels, news)
+    note = write_note(assets, md, rels, news, events, now)
 
     OUT.mkdir(exist_ok=True)
     (OUT / "series").mkdir(exist_ok=True)
@@ -458,6 +491,15 @@ def main() -> None:
                      "k": a["kind"], "l": float(f"{a['level']:.6g}"), "m": r(a["move"], 2), "d": a["date"].isoformat(),
                      "ok": a["fresh"], "z": [r(a["z"][w], 2) for w in stats.WINDOWS], "since": a["since"], "ago": a["ago"],
                      "why": a["why"], "q": ft_bbg_query(a)})
+        if a["ev"] is not None:
+            rows[-1]["ev"] = a["ev"]
+        if a["cls"] in ("stock", "crypto"):
+            tr = stats.tracker(a["mv"], a["z63"], a["levels"])
+            rows[-1]["tr"] = [r(None if tr[k] is None else pct(tr[k]), 1) for k in ("w1", "m1", "m3", "y1")] + \
+                [r(tr["high"] * 100, 1), r(tr["low"] * 100, 1), r(tr["pace"], 2), tr["odd_days"]]
+            er = results.get(a["id"], {})
+            if er and a["group"] == "S&P 500":
+                rows[-1]["er"] = [er.get("last"), er.get("next")]
         (OUT / "series" / f"{slug(a['id'])}.json").write_text(json.dumps(series_file(a), separators=(",", ":")))
     if skipped:
         print("held back for a missing day:", skipped)
@@ -468,6 +510,7 @@ def main() -> None:
         "luck": {w: {str(t): r(stats.chance_rate(t, n) * 100, 2) for t in (2, 2.5, 3)} for w, n in stats.WINDOWS.items()},
         "countries": [{"c": c, "n": n, "t": list(ts)} for c, n, ts in config.COUNTRIES],
         "mood": md, "note": note, "assets": rows, "news": news, "macro": macro, "rels": rels,
+        "calendar": events, "places": econ.NAMES, "decisions": decisions,
         "after": after_big_moves(assets), "stale": stale, "missing": missing, "warnings": warnings,
     }
     (OUT / "data.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False))

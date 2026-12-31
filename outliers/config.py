@@ -17,6 +17,8 @@ FX = [
     ("EURGBP=X", "EUR/GBP"), ("EURJPY=X", "EUR/JPY"), ("EURCHF=X", "EUR/CHF"),
     ("GBPAUD=X", "GBP/AUD"), ("GBPJPY=X", "GBP/JPY"), ("GBPCHF=X", "GBP/CHF"), ("GBPCAD=X", "GBP/CAD"),
 ]
+# The five largest coins that are not pegged to the dollar.
+CRYPTO = [("BTC-USD", "Bitcoin"), ("ETH-USD", "Ethereum"), ("BNB-USD", "BNB"), ("XRP-USD", "XRP"), ("SOL-USD", "Solana")]
 CONTEXT = [("GC=F", "Gold"), ("BZ=F", "Brent crude"), ("HG=F", "Copper"), ("^VIX", "VIX")]
 
 # (code, name used on the page, tenors with a usable daily series)
@@ -52,6 +54,7 @@ RELATIONSHIPS = [
     ("IT10Y", "FR10Y"), ("ES10Y", "IT10Y"), ("AU10Y", "US10Y"), ("CA10Y", "US10Y"), ("GB2Y", "DE2Y"),
     ("GC=F", "US10Y"), ("^VIX", "^GSPC"), ("^GSPC", "^IXIC"), ("^FTSE", "^STOXX50E"), ("^FTMC", "^FTSE"),
     ("^KS11", "^N225"), ("000660.KS", "005930.KS"), ("^FTSE", "GBPUSD=X"),
+    ("BTC-USD", "^IXIC"), ("ETH-USD", "BTC-USD"), ("SOL-USD", "BTC-USD"), ("XRP-USD", "BTC-USD"),
 ]
 
 # There is no clean table of these on Wikipedia, so they are listed by hand.
@@ -77,6 +80,28 @@ KOREA = {
     "003550": ("LG Corp", "Holding companies"), "034730": ("SK Inc", "Holding companies"),
     "402340": ("SK Square", "Technology"), "010140": ("Samsung Heavy", "Defence and shipbuilding"),
     "064350": ("Hyundai Rotem", "Defence and shipbuilding"), "352820": ("HYBE", "Consumer"),
+    "011200": ("HMM", "Transport"), "003490": ("Korean Air", "Transport"), "086280": ("Hyundai Glovis", "Transport"),
+    "180640": ("Hanjin KAL", "Transport"), "018260": ("Samsung SDS", "Technology"), "011070": ("LG Innotek", "Technology"),
+    "034220": ("LG Display", "Technology"), "042700": ("Hanmi Semiconductor", "Technology"),
+    "024110": ("Industrial Bank of Korea", "Financials"), "323410": ("KakaoBank", "Financials"), "377300": ("KakaoPay", "Financials"),
+    "071050": ("Korea Investment Holdings", "Financials"), "006800": ("Mirae Asset Securities", "Financials"),
+    "005940": ("NH Investment & Securities", "Financials"), "016360": ("Samsung Securities", "Financials"),
+    "039490": ("Kiwoom Securities", "Financials"), "088350": ("Hanwha Life", "Financials"), "005830": ("DB Insurance", "Financials"),
+    "010950": ("S-Oil", "Energy and power"), "267260": ("HD Hyundai Electric", "Energy and power"),
+    "298040": ("Hyosung Heavy", "Energy and power"), "010120": ("LS Electric", "Energy and power"),
+    "009830": ("Hanwha Solutions", "Energy and power"), "047810": ("Korea Aerospace", "Defence and shipbuilding"),
+    "079550": ("LIG Nex1", "Defence and shipbuilding"), "272210": ("Hanwha Systems", "Defence and shipbuilding"),
+    "443060": ("HD Hyundai Marine Solution", "Defence and shipbuilding"), "004020": ("Hyundai Steel", "Materials"),
+    "011170": ("Lotte Chemical", "Materials"), "011780": ("Kumho Petrochemical", "Materials"),
+    "003670": ("POSCO Future M", "Batteries"), "047050": ("POSCO International", "Holding companies"),
+    "006260": ("LS Corp", "Holding companies"), "000150": ("Doosan", "Holding companies"), "267250": ("HD Hyundai", "Holding companies"),
+    "078930": ("GS Holdings", "Holding companies"), "001040": ("CJ Corp", "Holding companies"),
+    "161390": ("Hankook Tire", "Autos"), "241560": ("Doosan Bobcat", "Autos"), "128940": ("Hanmi Pharm", "Health care"),
+    "000100": ("Yuhan", "Health care"), "326030": ("SK Biopharmaceuticals", "Health care"), "302440": ("SK Bioscience", "Health care"),
+    "259960": ("Krafton", "Internet"), "036570": ("NCSoft", "Internet"), "251270": ("Netmarble", "Internet"),
+    "097950": ("CJ CheilJedang", "Consumer"), "090430": ("Amorepacific", "Consumer"), "051900": ("LG H&H", "Consumer"),
+    "271560": ("Orion", "Consumer"), "003230": ("Samyang Foods", "Consumer"), "278470": ("APR", "Consumer"),
+    "139480": ("E-Mart", "Consumer"), "021240": ("Coway", "Consumer"), "000720": ("Hyundai E&C", "Construction"),
 }
 JAPAN = {
     "7203": ("Toyota", "Autos"), "6758": ("Sony", "Technology"), "8306": ("MUFG", "Financials"),

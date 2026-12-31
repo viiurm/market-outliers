@@ -200,8 +200,11 @@ def fill_late(close: pd.DataFrame, adj: pd.DataFrame, regions: dict[str, str], n
                 else m["regularMarketTime"]
             local = when.tz_convert(m["exchangeTimezoneName"])
             got = {local.normalize().tz_localize(None): float(m["regularMarketPrice"])}
-            if s.startswith("^"):  # an index has no closing auction, so its last hourly value is its close
+            if s.startswith("^") or s.endswith(("-USD", "=X", "=F")):  # no closing auction, so the last hourly value is the close
                 hourly = tk.history(period="5d", interval="60m")["Close"].dropna()
+                if regions[s] == "24H":
+                    hourly = hourly.tz_convert("Europe/London")
+                hourly = hourly[hourly.index.weekday < 5]
                 for day, px in hourly.groupby(hourly.index.tz_localize(None).normalize()).last().items():
                     got.setdefault(day, float(px))
             return s, got
@@ -317,6 +320,33 @@ def yields(asof: dt.date | None = None) -> tuple[pd.DataFrame, list[str]]:
 
 
 # ---------- headlines ----------
+
+def earnings(asof: dt.date, now: dt.datetime) -> dict[str, dict]:
+    """US results: who just reported, and who reports in the next two weeks. {ticker: {last, next}}"""
+    import yfinance as yf
+
+    out: dict[str, dict] = {}
+    try:
+        for a, b, key in ((asof - dt.timedelta(days=4), now.date() - dt.timedelta(days=0), "last"),
+                          (now.date(), now.date() + dt.timedelta(days=14), "next")):
+            for page in range(12):
+                d = yf.Calendars(start=a, end=b).get_earnings_calendar(limit=100, offset=page * 100, filter_most_active=False)
+                if d is None or d.empty:
+                    break
+                when = next((c for c in d.columns if "date" in c.lower()), None)
+                for sym, row in d.iterrows():
+                    day = pd.Timestamp(row[when])
+                    if pd.notna(day):
+                        slot = out.setdefault(str(sym), {})
+                        iso = day.date().isoformat()
+                        slot[key] = max(slot.get(key, iso), iso) if key == "last" else min(slot.get(key, iso), iso)
+                if len(d) < 100:
+                    break
+                time.sleep(0.5)
+    except Exception as e:  # noqa: BLE001 - a nice extra, never worth failing the run for
+        print("earnings failed:", type(e).__name__, str(e)[:100])
+    return out
+
 
 def parse_rss(xml: bytes, limit: int = 20) -> list[dict]:
     out = []

@@ -174,3 +174,24 @@ def percentile_of_last(s: pd.Series, n: int = 252) -> float | None:
     if len(prior) < 60:
         return None
     return float((prior < s.iloc[-1]).mean() * 100)
+
+
+def tracker(mv: pd.Series, z63: pd.Series, levels: pd.Series) -> dict:
+    """The longer view of one stock: recent returns, distance from its highs, and whether it has been acting oddly.
+
+    `pace` compares the size of daily moves over the last month with the year before that month.
+    1 is normal and 2 means it has been moving twice as much as usual. The moves are measured around
+    zero, not their average, so a steady run in one direction counts as movement too.
+    """
+    def total(n):
+        return float(mv.tail(n).sum()) if len(mv) >= n else None
+
+    year = levels.tail(252)
+    recent, before = mv.tail(21), mv.iloc[:-21].tail(252)
+    pace = None
+    if len(before) >= 200:
+        usual = math.sqrt(float((before**2).mean()))
+        pace = math.sqrt(float((recent**2).mean())) / usual if usual > 1e-9 else None
+    return {"w1": total(5), "m1": total(21), "m3": total(63), "y1": total(252), "high": float(levels.iloc[-1] / year.max() - 1),
+            "low": float(levels.iloc[-1] / year.min() - 1), "pace": pace,
+            "odd_days": int((z63.tail(21).abs() >= 2).sum())}
