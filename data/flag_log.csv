@@ -1,11 +1,14 @@
-date,id,name,move,unit,z_3m
-2026-12-29,AIE.L,Ashoka India Equity Investment Trust,-2.59,%,-2.69
-2026-12-29,HBR.L,Harbour Energy,4.88,%,2.26
-2026-12-29,PRN.L,Princes Group,3.89,%,2.06
-2026-12-29,MNTN.L,Schiehallion Fund,2.84,%,2.21
-2026-12-29,006400.KS,Samsung SDI,11.89,%,2.21
-2026-12-30,207940.KS,Samsung Biologics,8.45,%,2.44
-2026-12-30,352820.KS,HYBE,8.86,%,2.10
-2026-12-30,9432.T,NTT,2.80,%,2.02
-2026-12-30,ABT,Abbott Laboratories,4.17,%,2.30
-2026-12-30,RS1.L,RS Group,-7.71,%,-5.22
+date,id,name,move,unit,z_3m,z_3m_own
+2026-12-29,AIE.L,Ashoka India Equity Investment Trust,-2.59,%,-2.69,
+2026-12-29,HBR.L,Harbour Energy,4.88,%,2.26,
+2026-12-29,PRN.L,Princes Group,3.89,%,2.06,
+2026-12-29,MNTN.L,Schiehallion Fund,2.84,%,2.21,
+2026-12-29,006400.KS,Samsung SDI,11.89,%,2.21,
+2026-12-30,207940.KS,Samsung Biologics,8.45,%,2.44,
+2026-12-30,352820.KS,HYBE,8.86,%,2.10,
+2026-12-30,9432.T,NTT,2.80,%,2.02,
+2026-12-30,ABT,Abbott Laboratories,4.17,%,2.30,
+2026-12-30,RS1.L,RS Group,-7.71,%,-5.22,
+2026-12-30,RCP.L,RIT Capital Partners,1.42,%,1.76,2.94
+2026-12-30,039490.KS,Kiwoom Securities,-6.08,%,-1.58,-2.35
+2026-12-30,047050.KS,POSCO International,5.65,%,1.67,2.44
