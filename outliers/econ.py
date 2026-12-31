@@ -196,8 +196,8 @@ def similarity(ff: dict, mq: dict) -> float:
     pa, pb = PERIOD.search(a), PERIOD.search(b)
     if pa and pb and pa[0] != pb[0]:
         return 0.0
-    if ("core" in a) != ("core" in b):
-        return 0.0
+    if ("core" in a) != ("core" in b) or ("hicp" in a) != ("hicp" in b):
+        return 0.0  # different measures of inflation, even when the figures are close
     score = 1.0 if a == b else SequenceMatcher(None, " ".join(sorted(a.split())), " ".join(sorted(b.split()))).ratio()
     # The previous figure is a strong clue, but it may since have been revised, so check both versions.
     checks = [x for x in (same_value(ff["p"], mq["p"]), same_value(ff["p"], mq["r"])) if x is not None]
@@ -225,6 +225,8 @@ def join(events: list[dict], consensus: list[dict]) -> tuple[int, list[dict]]:
         used_e.add(j)
         e["e"] = e["e"] or f["e"]
         e["a"] = e["a"] or f.get("a", "")
+        if f.get("src") != "finviz" and not e.get("a_time"):
+            e["t"], e["a_time"] = f["t"], True  # the two differ by up to half an hour; ForexFactory's times are the checked ones
         if f.get("impact") == "High":
             e["main"] = True
     left = [f for i, f in enumerate(consensus) if i not in used_f and f["e"]]
@@ -285,6 +287,7 @@ def load(now: dt.datetime) -> tuple[list[dict], list[dict], list[str]]:
         if re.search(r"\bhicp\b", e["n"], re.I) and not e["e"] and e["c"] != "EZ":
             e["main"] = False  # the national CPI is the one quoted, unless the consensus is for this version
         e["s"] = surprise(e["a"], e["e"])
+        e.pop("a_time", None)
     decisions, seen = [], set()
     for e in sorted(events, key=lambda e: e["t"]):
         bank = re.match(r"(.+?) (Deposit Facility |)(Interest )?Rate Decision", e["n"])

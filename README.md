@@ -4,8 +4,9 @@ A daily screener that finds markets moving much more than usual, and shows the l
 
 **Dashboard:** https://viiurm.github.io/market-outliers/
 
-It covers the S&P 500, FTSE 100, FTSE 250, Euro Stoxx 50, 40 large Korean and 40 large Japanese stocks, G10 FX,
-and government bond yields, curves and spreads for 12 countries.
+It covers the S&P 500, FTSE 100, FTSE 250, Euro Stoxx 50, 95 Korean and 40 large Japanese stocks, G10 FX, the five
+largest non-stablecoin cryptocurrencies, and government bond yields, curves and spreads for 12 countries. It also has an
+economic calendar (expected, printed and previous figures) for 16 economies, and a tracker for every stock.
 
 ## How it works
 
@@ -20,7 +21,8 @@ and government bond yields, curves and spreads for 12 countries.
    with its sector, its index or other countries.
 4. The page is published and an email goes out at about 7am London time.
 
-Every day's flagged moves are kept in `data/flag_log.csv`.
+A second update in the afternoon adds the day's US data. Every day's flagged moves are kept in `data/flag_log.csv`, and
+each release's consensus forecast in `data/consensus.json`.
 
 ## Switching on the email
 
@@ -35,7 +37,7 @@ Everything is listed in `outliers/config.py`.
 
 ## Limits
 
-- Prices come from free, unofficial sources (Yahoo Finance and CNBC), so check a number before relying on it.
+- Prices come from free, unofficial sources (Yahoo Finance, CNBC, MetaQuotes, ForexFactory and Finviz), so check a number before relying on it.
 - GitHub sometimes starts scheduled runs late (it tries several times each morning), so the email can arrive after 7am.
 - The "after big moves" table only includes today's index members, which flatters the results, and ignores trading costs.
 - This describes past moves. It isn't investment advice.

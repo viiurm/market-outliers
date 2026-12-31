@@ -4,6 +4,7 @@ on:
     # UTC. GitHub often starts these late or drops them, so there are several chances each
     # morning. outliers/wait.py lets only the first one through and the rest stop in seconds.
     - cron: "23,47 4-8 * * 1-5"
+    - cron: "37 14-17 * * 1-5"  # afternoon refresh, for the day's US data
   workflow_dispatch:
     inputs:
       email:
@@ -35,14 +36,14 @@ jobs:
           last=$(git ls-remote --exit-code origin gh-pages >/dev/null 2>&1 && git fetch -q --depth 1 origin gh-pages && git show FETCH_HEAD:data.json | python -c "import json,sys; print(json.load(sys.stdin)['built'])" || true)
           echo "go=$(python -m outliers.wait "$last")" >> "$GITHUB_OUTPUT"
       - run: pip install -q -r requirements.txt
-        if: steps.clock.outputs.go == 'run'
+        if: steps.clock.outputs.go != 'skip'
       - run: python -m unittest -q
-        if: steps.clock.outputs.go == 'run'
+        if: steps.clock.outputs.go != 'skip'
       - name: Score the markets
-        if: steps.clock.outputs.go == 'run'
+        if: steps.clock.outputs.go != 'skip'
         run: python -m outliers.build
       - name: Publish the page
-        if: steps.clock.outputs.go == 'run'
+        if: steps.clock.outputs.go != 'skip'
         run: |
           cp site/* build/
           touch build/.nojekyll
@@ -54,7 +55,7 @@ jobs:
           git commit -qm "Dashboard $(date -u +%F)"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" gh-pages
       - name: Keep the record of flagged moves
-        if: steps.clock.outputs.go == 'run'
+        if: steps.clock.outputs.go != 'skip'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

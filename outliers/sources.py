@@ -216,10 +216,11 @@ def fill_late(close: pd.DataFrame, adj: pd.DataFrame, regions: dict[str, str], n
     with ThreadPoolExecutor(6) as ex:
         for s, got in ex.map(one, late):
             for day, px in sorted(got.items()):
-                have = close[s].dropna()
+                # Judge by finished days only: today's half-made bar must not hide a gap before it.
+                have = finished_only(close[s].dropna(), regions[s], now)
                 if not px or day <= have.index[-1] or not len(finished_only(pd.Series([px], index=[day]), regions[s], now)):
                     continue
-                ratio = adj[s].dropna().iloc[-1] / have.iloc[-1]
+                ratio = adj[s].dropna().asof(have.index[-1]) / have.iloc[-1]
                 close.loc[day, s], adj.loc[day, s] = px, px * ratio
                 filled.append(s)
     close.sort_index(inplace=True)

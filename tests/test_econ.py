@@ -65,6 +65,11 @@ class TestJoin(unittest.TestCase):
         self.assertEqual(self.get("DE", "CPI m/m")["e"], "0.2%")
         self.assertEqual(self.get("US", "MNI Chicago Business Barometer")["e"], "56.2")
 
+    def test_national_cpi_is_not_hicp(self):
+        ev = econ.parse_metaquotes([mq(724, "CPI y/y", "2026-12-30T08:00:00", "3.5%", "4.0%"), mq(724, "HICP y/y", "2026-12-30T08:00:00", "3.4%", "4.1%")])
+        econ.join(ev, econ.parse_forexfactory([ff("EUR", "Spanish Flash CPI y/y", "2026-12-30T03:00:00-05:00", "3.7%", "4.1%", "Low")]))
+        self.assertEqual({e["n"]: e["e"] for e in ev}, {"CPI y/y": "3.7%", "HICP y/y": ""})
+
     def test_model_forecast_is_never_used(self):
         self.assertTrue(all(e["e"] == "" for e in self.ev))
 

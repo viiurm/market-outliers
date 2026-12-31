@@ -39,21 +39,27 @@ class TestEmail(unittest.TestCase):
 
 class TestClock(unittest.TestCase):
     def go(self, *a, last=None):
-        return wait.should_run(dt.datetime(*a, tzinfo=UTC), last)
+        return wait.decide(dt.datetime(*a, tzinfo=UTC), last)
 
-    def test_one_run_in_winter_and_summer(self):
-        self.assertFalse(self.go(2026, 12, 30, 4, 47))
-        self.assertTrue(self.go(2026, 12, 30, 5, 23))
-        self.assertFalse(self.go(2026, 12, 30, 7, 23, last="2026-12-30T06:50+00:00"))
-        self.assertTrue(self.go(2026, 7, 1, 4, 23))
-        self.assertFalse(self.go(2026, 7, 1, 6, 23, last="2026-07-01T05:50+00:00"))
-        self.assertFalse(self.go(2026, 12, 30, 10, 5))
+    def test_morning_once(self):
+        self.assertEqual(self.go(2026, 12, 30, 4, 47), "skip")
+        self.assertEqual(self.go(2026, 12, 30, 5, 23), "run")
+        self.assertEqual(self.go(2026, 12, 30, 7, 23, last="2026-12-30T06:50+00:00"), "skip")
+        self.assertEqual(self.go(2026, 7, 1, 4, 23), "run")
+        self.assertEqual(self.go(2026, 7, 1, 6, 23, last="2026-07-01T05:50+00:00"), "skip")
+        self.assertEqual(self.go(2027, 1, 2, 6, 13), "skip")  # Saturday
 
-    def test_late_start_and_test_runs(self):
-        self.assertTrue(self.go(2026, 12, 30, 7, 40))
-        # A run from just after midnight does not count as this morning's.
-        self.assertTrue(self.go(2026, 12, 30, 6, 13, last="2026-12-30T00:32+00:00"))
-        self.assertFalse(self.go(2027, 1, 2, 6, 13))  # Saturday
+    def test_late_or_test_builds(self):
+        self.assertEqual(self.go(2026, 12, 30, 11, 40), "run")
+        # A build from just after midnight does not count as this morning's.
+        self.assertEqual(self.go(2026, 12, 30, 6, 13, last="2026-12-30T00:32+00:00"), "run")
+
+    def test_afternoon_refresh_once(self):
+        self.assertEqual(self.go(2026, 12, 30, 14, 59, last="2026-12-30T06:50+00:00"), "skip")
+        self.assertEqual(self.go(2026, 12, 30, 15, 37, last="2026-12-30T06:50+00:00"), "refresh")
+        self.assertEqual(self.go(2026, 12, 30, 16, 37, last="2026-12-30T15:37+00:00"), "skip")
+        self.assertEqual(self.go(2026, 12, 30, 15, 37), "run")
+        self.assertEqual(self.go(2026, 12, 30, 21, 5), "skip")
 
 
 if __name__ == "__main__":
