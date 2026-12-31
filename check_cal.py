@@ -1,24 +1,16 @@
-import requests, json, re, collections
+import requests, json, statistics as st, re
 from outliers.sources import BROWSER, POLITE
-def t(name,f):
-    print("=== ",name)
-    try: f()
-    except Exception as e: print("FAIL",type(e).__name__,str(e)[:200])
-def robots(h):
-    r=requests.get(f"https://{h}/robots.txt",headers=POLITE,timeout=20); print(h,r.status_code); print("\n".join(l for l in r.text.splitlines() if re.search(r"user-agent: \*|calendar|rss|content|^disallow: /$",l,re.I))[:1200])
-def mql(a,b):
-    r=requests.post("https://www.mql5.com/en/economic-calendar/content",headers={**BROWSER,"X-Requested-With":"XMLHttpRequest","Referer":"https://www.mql5.com/en/economic-calendar"},data={"date_mode":"1","from":a,"to":b,"importance":"15","currencies":"262143"},timeout=40)
-    print(r.status_code,r.headers.get("content-type"),len(r.content)); j=r.json(); print(len(j),collections.Counter(x.get("CurrencyCode") for x in j)); print(json.dumps(j[0])[:900])
-    for x in j:
-        if x.get("Importance")=="high": print({k:x.get(k) for k in ("EventName","CurrencyCode","FullDate","ActualValue","ForecastValue","PreviousValue","OldPreviousValue","Importance","Processed")})
-def rss():
-    r=requests.get("https://www.myfxbook.com/rss/forex-economic-calendar-events",headers=BROWSER,timeout=30); print(r.status_code,r.headers.get("content-type"),len(r.content)); print(r.text[:2500])
-def ff():
-    j=requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.json",headers=BROWSER,timeout=30).json(); print(len(j)); [print(x) for x in j if x["impact"] in("High","Medium","Holiday")]
-def te():
-    r=requests.get("https://api.tradingeconomics.com/calendar?c=guest:guest&f=json",headers=POLITE,timeout=30); print(r.status_code,r.text[:700])
-for h in ("www.mql5.com","www.myfxbook.com","nfs.faireconomy.media","tradingeconomics.com"): t("robots "+h,lambda: robots(h))
-t("mql week",lambda: mql("2026-12-28T00:00:00","2027-01-09T23:59:59"))
-t("mql cpi week",lambda: mql("2026-12-07T00:00:00","2026-12-12T23:59:59"))
-t("mql 2019",lambda: mql("2019-06-03T00:00:00","2019-06-08T23:59:59"))
-t("myfxbook",rss); t("ff",ff); t("te",te)
+t=requests.get("https://www.mql5.com/robots.txt",headers=POLITE,timeout=20).text
+i=t.lower().rfind("user-agent: *"); print("ROBOTS*",t[i:i+1500])
+def mql(a,b,h=POLITE):
+    r=requests.post("https://www.mql5.com/en/economic-calendar/content",headers={**h,"X-Requested-With":"XMLHttpRequest"},data={"date_mode":"1","from":a+"T00:00:00","to":b+"T23:59:59","importance":"15","currencies":"262143"},timeout=60); print("GET",a,b,r.status_code,len(r.content)); return r.json()
+j=mql("2025-12-01","2026-12-31"); print("YEAR",len(j),j[0]["FullDate"],j[-1]["FullDate"])
+W=[("USD","CPI m/m"),("USD","Core CPI m/m"),("USD","Nonfarm Payrolls"),("USD","Unemployment Rate"),("USD","Initial Jobless Claims"),("USD","ISM Manufacturing PMI"),("USD","Retail Sales m/m"),("USD","Fed Interest Rate Decision"),("GBP","CPI y/y"),("GBP","BoE Interest Rate Decision"),("GBP","GDP m/m"),("EUR","CPI y/y"),("EUR","ECB Deposit Facility Rate Decision"),("JPY","BoJ Interest Rate Decision"),("JPY","Tokyo Core CPI y/y"),("AUD","CPI y/y"),("AUD","Employment Change"),("AUD","RBA Interest Rate Decision"),("CAD","CPI y/y"),("CAD","BoC Interest Rate Decision"),("SEK","Riksbank Interest Rate Decision"),("NOK","Norges Bank Interest Rate Decision"),("KRW","BoK Interest Rate Decision")]
+for c,n in W:
+    x=[e for e in j if e["CurrencyCode"]==c and e["EventName"]==n and e["Processed"]]
+    print(c,n,len(x),"act",sum(bool(e["ActualValue"]) for e in x),"fc",sum(bool(e["ForecastValue"]) for e in x),[(e["FullDate"][:10],e["ActualValue"].replace("\xa0",""),e["ForecastValue"].replace("\xa0",""),e["PreviousValue"].replace("\xa0","")) for e in x[-4:]])
+print("RATE NAMES",sorted({(e["CurrencyCode"],e["EventName"]) for e in j if "Rate Decision" in e["EventName"]}))
+hi=[e for e in j if e["Importance"]=="high"]; print("HIGH",len(hi),"with fc",sum(bool(e["ForecastValue"]) for e in hi)); print("COUNTRIES",sorted({(e["Country"],e["CountryName"],e["CurrencyCode"]) for e in j},key=str)[:60])
+print("MED sample",sorted({(e["CurrencyCode"],e["EventName"]) for e in j if e["Importance"]=="medium" and e["CurrencyCode"] in("GBP","AUD","JPY","KRW")})[:120])
+print("EXAMPLE types",{(e["EventType"],e["TimeMode"]) for e in j})
+f=mql("2027-01-01","2027-02-15"); print("FUTURE",len(f),f[-1]["FullDate"]); print([(e["CurrencyCode"],e["EventName"],e["FullDate"][:16],e["ForecastValue"]) for e in f if e["Importance"]=="high"][:70])
