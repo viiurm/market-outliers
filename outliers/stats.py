@@ -195,3 +195,99 @@ def tracker(mv: pd.Series, z63: pd.Series, levels: pd.Series) -> dict:
     return {"w1": total(5), "m1": total(21), "m3": total(63), "y1": total(252), "high": float(levels.iloc[-1] / year.max() - 1),
             "low": float(levels.iloc[-1] / year.min() - 1), "pace": pace,
             "odd_days": int((z63.tail(21).abs() >= 2).sum())}
+
+
+# ---------- regressions ----------
+
+def _ols(y: np.ndarray, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Least squares with an intercept. Returns (coefficients with the intercept first, residuals)."""
+    a = np.column_stack([np.ones(len(y)), x])
+    coef, *_ = np.linalg.lstsq(a, y, rcond=None)
+    return coef, y - a @ coef
+
+
+def leftover(y: pd.Series, x: pd.DataFrame, fit: int = 252) -> dict | None:
+    """The part of a stock's latest move that its index and sector do not explain.
+
+    y = a + b1*index + b2*sector + e is fitted on the days BEFORE the latest one. The latest e is
+    then scored against the e's in each lookback. Betas always use at least a year of data, because
+    five or twenty days are far too few to estimate them; only the yardstick changes with the lookback.
+    """
+    df = pd.concat([y.rename("y"), x], axis=1, sort=True).dropna()
+    if df.empty or df.index[-1] != y.dropna().index[-1]:
+        return None
+    past, now = df.iloc[:-1], df.iloc[-1]
+    out: dict = {"z": {}}
+    fits: dict[int, tuple] = {}
+    for name, n in WINDOWS.items():
+        m = max(n, fit)
+        hist = past.tail(m)
+        if len(hist) < math.ceil(m * MIN_COVERAGE):
+            out["z"][name] = None
+            continue
+        if m not in fits:
+            fits[m] = _ols(hist.y.to_numpy(), hist.drop(columns="y").to_numpy())
+        coef, e = fits[m]
+        today = float(now.y - coef[0] - coef[1:] @ now.drop("y").to_numpy())
+        ref = e[-n:]
+        sd = ref.std(ddof=1)
+        out["z"][name] = float((today - ref.mean()) / sd) if sd > 1e-9 else None
+        if m == fit:
+            v = hist.y.var(ddof=0)
+            out |= {"own": today, "explained": float(now.y - today), "betas": [float(b) for b in coef[1:]],
+                    "r2": float(1 - (e**2).mean() / v) if v > 0 else 0.0}
+    return out if "own" in out else None
+
+
+def rate_link(fx: pd.Series, gap: pd.Series, drift: int = 63, fit: int = 252, h: int = 5) -> dict | None:
+    """Has a currency drifted from what the interest rate gap implies?
+
+    Changes are used, not levels: two trending levels look related even when they are not. The slope
+    comes from h-day changes over the year BEFORE the drift window, so the drift is a genuine
+    out-of-sample miss. fx is a price, gap is in basis points (base minus quote).
+    """
+    df = pd.concat([np.log(fx).rename("f"), gap.rename("g")], axis=1, sort=True).dropna()
+    if len(df) < drift + h + math.ceil(fit * MIN_COVERAGE) + 1:
+        return None
+    ch = df.diff(h).dropna()
+    hist = ch.iloc[: len(ch) - drift].tail(fit)
+    if len(hist) < math.ceil(fit * MIN_COVERAGE) or not hist.g.var() > 0:
+        return None
+    coef, e = _ols(hist.f.to_numpy(), hist[["g"]].to_numpy())
+    x = hist.g.to_numpy() - hist.g.mean()
+    # Neighbouring h-day changes overlap, so the usual standard error would be far too small.
+    u = x * e
+    s = float(u @ u)
+    for k in range(1, h):
+        s += 2 * (1 - k / h) * float(u[k:] @ u[:-k])
+    b = float(coef[1])
+    t = b / (math.sqrt(s) / float(x @ x)) if s > 0 else 0.0
+    actual = float(df.f.iloc[-1] - df.f.iloc[-1 - drift])
+    implied = b * float(df.g.iloc[-1] - df.g.iloc[-1 - drift])
+    sd = math.sqrt(float(e @ e) / (len(e) - 2) * drift / h)
+    return {"date": df.index[-1], "beta": b, "t": t, "r2": float(1 - (e @ e) / ((hist.f - hist.f.mean()) ** 2).sum()),
+            "actual": actual, "implied": implied, "gap_change": float(df.g.iloc[-1] - df.g.iloc[-1 - drift]),
+            "z": (actual - implied) / sd if sd > 1e-9 else None}
+
+
+def gaps_close(pairs: dict[str, tuple[pd.Series, pd.Series]], drift: int = 63, ahead: int = 21, z_min: float = 1.0, t_min: float = 2.0) -> dict | None:
+    """History check: after a currency drifted from rates, did it move back over the next month?
+
+    Looks once every `ahead` days so the outcomes never overlap, and averages the pairs on each date
+    into one observation because they share currencies.
+    """
+    rows = []
+    for name, (fx, gap) in pairs.items():
+        df = pd.concat([fx.rename("f"), gap.rename("g")], axis=1, sort=True).dropna()
+        for i in range(len(df) - ahead - 1, 252 + drift + 5, -ahead):
+            part = df.iloc[max(0, i - 252 - drift - 10): i + 1]
+            r = rate_link(part.f, part.g, drift)
+            if r and r["t"] >= t_min and r["z"] is not None and abs(r["z"]) >= z_min:
+                nxt = math.log(df.f.iloc[i + ahead] / df.f.iloc[i])
+                rows.append((df.index[i].to_period("M"), -np.sign(r["z"]) * nxt))
+    if len(rows) < 30:
+        return None
+    d = pd.DataFrame(rows, columns=["when", "back"])
+    by = d.groupby("when").back.mean()
+    return {"cases": len(d), "months": len(by), "share": float((d.back > 0).mean()), "mean": float(by.mean()),
+            "t": float(by.mean() / (by.std(ddof=1) / math.sqrt(len(by))))}

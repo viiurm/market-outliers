@@ -136,3 +136,12 @@ CLOSES = {
     # FX, futures and bonds trade round the clock, so only a finished London day counts.
     "24H": ("Europe/London", 24, 0),
 }
+
+# Currency pair -> the interest rate gap it is compared with (base minus quote). Two-year yields carry the
+# market's view of central banks. New Zealand has no two-year series, so its five-year is used. Norway has neither.
+RATE_GAPS = {
+    "EURUSD=X": ("DE2Y", "US2Y"), "GBPUSD=X": ("GB2Y", "US2Y"), "USDJPY=X": ("US2Y", "JP2Y"), "USDCHF=X": ("US2Y", "CH2Y"),
+    "USDCAD=X": ("US2Y", "CA2Y"), "AUDUSD=X": ("AU2Y", "US2Y"), "NZDUSD=X": ("NZ5Y", "US5Y"), "USDSEK=X": ("US2Y", "SE2Y"),
+    "EURGBP=X": ("DE2Y", "GB2Y"), "EURJPY=X": ("DE2Y", "JP2Y"), "EURCHF=X": ("DE2Y", "CH2Y"), "GBPAUD=X": ("GB2Y", "AU2Y"),
+    "GBPJPY=X": ("GB2Y", "JP2Y"), "GBPCHF=X": ("GB2Y", "CH2Y"), "GBPCAD=X": ("GB2Y", "CA2Y"),
+}

@@ -42,8 +42,9 @@ def todays_data(data: dict, most: int = 8) -> list[str]:
 def compose(data: dict, url: str) -> tuple[str, str, str]:
     """(subject, plain text, html)"""
     i = next(k for k, w in enumerate(data["windows"]) if w["id"] == data["default"])
-    hot = sorted((a for a in data["assets"] if a["ok"] and a["z"][i] is not None and abs(a["z"][i]) >= data["threshold"]),
-                 key=lambda a: -abs(a["z"][i]))
+    score = lambda a: (a.get("o") or a["z"])[i]  # stocks are judged on what their index and sector don't explain  # noqa: E731
+    hot = sorted((a for a in data["assets"] if a["ok"] and score(a) is not None and abs(score(a)) >= data["threshold"]),
+                 key=lambda a: -abs(score(a)))
     macro, stocks = [a for a in hot if a["c"] != "stock"], [a for a in hot if a["c"] == "stock"]
     day = dt.date.fromisoformat(data["asof"])
     top = (macro or stocks)[:1]
@@ -58,7 +59,7 @@ def compose(data: dict, url: str) -> tuple[str, str, str]:
         text.extend(["", title.upper()])
         rows.append(f'<h2 style="font-size:16px;margin:22px 0 6px">{title}</h2>')
         for a in items:
-            z = f"{a['z'][i]:+.1f}σ".replace("-", "−")
+            z = f"{score(a):+.1f}σ".replace("-", "−")
             head = (data["news"].get(a["id"]) or [None])[0]
             text.append(f"{a['n']}: {move(a)} ({z}). {a['why']}" + (f"\n  {head['t']} ({head['s']})\n  {head['u']}" if head else ""))
             col = "#1f6cc4" if a["m"] >= 0 else "#c62f30"
