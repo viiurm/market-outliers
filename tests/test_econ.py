@@ -76,6 +76,24 @@ class TestJoin(unittest.TestCase):
         self.assertEqual([x["a"] for x in e], ["0.00%"])
 
 
+class TestFinviz(unittest.TestCase):
+    def test_fills_gaps_only(self):
+        page = 'x{"calendarId":1,"event":"Initial Jobless Claims","date":"2026-12-24T08:30:00","actual":"190K","previous":"181K","forecast":"188K","teforecast":"185K","importance":2,"allDay":false}' \
+               ',{"calendarId":2,"event":"Core Inflation Rate MoM","date":"2026-12-10T08:30:00","actual":"0.9%","previous":"0.3%","forecast":null,"teforecast":"0.5%","importance":3,"allDay":false}y'
+        rows = econ.parse_finviz(page)
+        self.assertEqual([(r["t"][:16], r["n"], r["e"]) for r in rows], [("2026-12-24T13:30", "Initial Jobless Claims", "188K"), ("2026-12-10T13:30", "Core Inflation Rate m/m", "")])
+        ev = econ.parse_metaquotes([mq(840, "Initial Jobless Claims", "2026-12-24T13:30:00", "", "181 K"), mq(840, "Core CPI m/m", "2026-12-10T13:30:00", "0.2%", "0.3%")])
+        self.assertEqual(econ.join(ev, rows)[0], 2)
+        self.assertEqual({e["n"]: (e["a"], e["e"]) for e in ev}, {"Initial Jobless Claims": ("190K", "188K"), "Core CPI m/m": ("0.2%", "")})
+
+    def test_what_counts_as_main(self):
+        ev = econ.parse_metaquotes([mq(840, n, "2026-12-10T13:30:00") for n in (
+            "Core PCE Price Index m/m", "CPI y/y", "CPI", "CPI n.s.a.", "Nonfarm Payrolls", "Government Payrolls", "ISM Manufacturing PMI", "CPI excl. Tobacco y/y", "Fed Chair Powell Speech",
+            "Durable Goods Orders excl. Defense m/m", "Australia Consumer Price Index (CPI) y/y")])
+        self.assertEqual({e["n"] for e in ev if e["main"]}, {"Core PCE Price Index m/m", "CPI y/y", "Nonfarm Payrolls", "ISM Manufacturing PMI", "Fed Chair Powell Speech",
+                                                            "Australia Consumer Price Index (CPI) y/y"})
+
+
 class TestMemory(unittest.TestCase):
     def test_frozen_after_release(self):
         old = econ.STORE
@@ -88,6 +106,8 @@ class TestMemory(unittest.TestCase):
                 econ.remember(row("9%"), dt.datetime(2026, 12, 11, tzinfo=UTC))
                 econ.remember([], dt.datetime(2026, 12, 14, tzinfo=UTC))
                 self.assertEqual([e["e"] for e in json.loads(econ.STORE.read_text())], ["-0.1%"])
+                econ.remember([{**row("7%")[0], "a": "0.0%"}], dt.datetime(2026, 12, 14, tzinfo=UTC))
+                self.assertEqual([(e["e"], e["a"]) for e in json.loads(econ.STORE.read_text())], [("-0.1%", "0.0%")])
             finally:
                 econ.STORE = old
 

@@ -25,6 +25,20 @@ def move(a: dict) -> str:
     return (f"{a['m']:+.1f}bp" if a["k"] == "yield" else f"{a['m']:+.1f}%").replace("-", "−")
 
 
+def todays_data(data: dict, most: int = 8) -> list[str]:
+    """Today's main releases with the consensus, in time order. Ones with a consensus get priority."""
+    built = dt.datetime.fromisoformat(data["built"])
+    day = built.astimezone(LONDON).date()
+    due = [e for e in data.get("calendar", []) if e["main"] and dt.datetime.fromisoformat(e["t"]) > built
+           and dt.datetime.fromisoformat(e["t"]).astimezone(LONDON).date() == day]
+    due = sorted(sorted(due, key=lambda e: (not e["e"], e["t"]))[:most], key=lambda e: e["t"])
+    out = []
+    for e in due:
+        nums = ", ".join(f"{k} {e[f]}" for k, f in (("expected", "e"), ("previous", "p")) if e[f])
+        out.append(f"{dt.datetime.fromisoformat(e['t']).astimezone(LONDON):%H:%M} {data['places'][e['c']]} {e['n']}" + (f": {nums}" if nums else ""))
+    return out
+
+
 def compose(data: dict, url: str) -> tuple[str, str, str]:
     """(subject, plain text, html)"""
     i = next(k for k, w in enumerate(data["windows"]) if w["id"] == data["default"])
@@ -58,7 +72,12 @@ def compose(data: dict, url: str) -> tuple[str, str, str]:
             text.append(more)
             rows.append(f'<p style="color:#5a6579;font-size:14px">{more}</p>')
 
-    section("Bonds, FX and indices", macro)
+    due = todays_data(data)
+    if due:
+        text.extend(["", "TODAY'S DATA (LONDON TIME)", *due])
+        rows.append('<h2 style="font-size:16px;margin:22px 0 6px">Today\'s data (London time)</h2>' +
+                    "".join(f'<div style="padding:7px 0;border-top:1px solid #dfe4ec">{html.escape(x)}</div>' for x in due))
+    section("Bonds, FX, crypto and indices", macro)
     section("Stocks", stocks[:MAX_STOCKS], max(0, len(stocks) - MAX_STOCKS))
     m = data["mood"]
     lead = f"Moves were bigger than on {m['score']}% of days in the past year. " if m else ""

@@ -65,6 +65,18 @@ th{font-weight:500;color:var(--dim);text-align:left;padding:4px 8px 4px 0;white-
 .sq button:hover{box-shadow:0 0 0 2px var(--ink)}
 .sech{display:flex;justify-content:space-between;gap:12px;font-size:14px;margin-bottom:4px}.sech span:last-child{color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
 .key{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);margin:10px 0 14px}.key i{width:130px;height:10px;border-radius:3px}
+.dec{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:8px;margin:12px 0 4px}
+.dec div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.4}.dec b{display:block;font-size:15px}
+.ev{display:grid;grid-template-columns:52px 1fr;gap:2px 10px;padding:11px 16px}.ev time{color:var(--dim);font-size:14px;font-variant-numeric:tabular-nums;padding-top:1px}
+.ev .nm{font-weight:550;line-height:1.35}.ev dl{grid-column:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 10px;margin:4px 0 0;font-size:15px;font-variant-numeric:tabular-nums}
+.ev dt{font-size:12px;color:var(--dim)}.ev dd{margin:0;overflow-wrap:anywhere}.ev .big1{font-weight:680}
+@media(min-width:720px){.ev{grid-template-columns:52px 1fr 330px;align-items:center}.ev dl{grid-column:3;margin:0}}
+.trk{border-spacing:0;min-width:660px;font-variant-numeric:tabular-nums}.trk th,.trk td{padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.trk td:first-child,.trk th:first-child{position:sticky;left:0;background:var(--card);white-space:normal;width:190px;min-width:150px;max-width:210px;z-index:1}
+.trk button{background:none;border:0;padding:0;text-align:left;font-weight:600;cursor:pointer;line-height:1.3}.trk button:hover{text-decoration:underline;text-underline-offset:3px}
+.trk small{display:block;color:var(--dim);font-size:12px;line-height:1.35}.trk .hi{border-radius:5px;padding:3px 7px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:12px 14px;margin:14px 0}.facts dt{font-size:12px;color:var(--dim)}.facts dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600}
 .stat td{padding:9px 10px 9px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;vertical-align:top}.stat{border-spacing:0}.stat th{padding:4px 10px 8px 0;vertical-align:bottom;white-space:normal}
 .news{list-style:none;padding:0;margin:0}.news li{padding:10px 0;border-top:1px solid var(--line)}.news li:first-child{border:0}.news small{display:block;color:var(--dim);font-size:13px}
 dialog{border:0;padding:0;background:var(--card);color:var(--ink);width:min(720px,100%);max-width:100%;max-height:92dvh;margin:auto auto 0;border-radius:16px 16px 0 0;overflow:auto;overscroll-behavior:contain}
@@ -88,7 +100,7 @@ footer{padding:26px 0 50px}
 <body>
 <header class="top"><h1>Market outliers</h1><p class="dim" id="when" style="margin:6px 0 0">Loading…</p></header>
 <nav aria-label="Sections"><div>
-<a href="#today">Today</a><a href="#flagged">Flagged</a><a href="#bonds">Bonds and FX</a><a href="#stocks">Stock map</a><a href="#step">Out of step</a><a href="#after">After big moves</a><a href="#news">News</a><a href="#data">Data</a>
+<a href="#today">Today</a><a href="#flagged">Flagged</a><a href="#cal">Calendar</a><a href="#bonds">Bonds, FX and crypto</a><a href="#track">Stocks</a><a href="#stocks">Stock map</a><a href="#step">Out of step</a><a href="#after">After big moves</a><a href="#news">News</a><a href="#data">Data</a>
 </div></nav>
 <main>
 <section id="today"></section>
@@ -99,7 +111,7 @@ footer{padding:26px 0 50px}
 <label>Market<select id="mkt"></select></label>
 <label style="flex:1 1 180px">Find a market<input type="search" id="find" placeholder="e.g. Samsung, BTP, GBP" autocomplete="off"></label>
 </div><div id="flist"></div></section>
-<section id="bonds"></section><section id="stocks"></section><section id="step"></section><section id="after"></section><section id="news"></section>
+<section id="cal"></section><section id="bonds"></section><section id="track"></section><section id="stocks"></section><section id="step"></section><section id="after"></section><section id="news"></section>
 <section id="data"></section>
 <footer class="dim small">A personal project. It describes past moves and isn't investment advice.</footer>
 </main>
@@ -117,9 +129,9 @@ const mv=a=>a.k==="yield"?sign(a.m,1)+"bp":sign(a.m,Math.abs(a.m)<1?2:1)+"%";
 const zt=z=>z==null?"n/a":sign(z,1)+"σ";
 const lvl=(a,v)=>a.c==="spread"?(v*100).toFixed(0)+"bp":a.k==="yield"?v.toFixed(2)+"%":v>=1000?v.toLocaleString("en-GB",{maximumFractionDigits:0}):v>=20?v.toFixed(2):v.toFixed(4);
 const WN={"1w":"week","1m":"month","3m":"3 months","6m":"6 months","1y":"year","5y":"5 years","10y":"10 years"};
-let X,st={w:"3m",t:2,m:"all",q:"",set:"S&P 500",show:25};
-try{Object.assign(st,JSON.parse(localStorage.getItem("mo")||"{}"),{q:"",show:25})}catch{}
-const save=()=>{try{localStorage.setItem("mo",JSON.stringify({w:st.w,t:st.t,m:st.m,set:st.set}))}catch{}};
+let X,st={w:"3m",t:2,m:"all",q:"",set:"S&P 500",show:25,cv:"next",cc:"all",ca:"main",ti:"all",ts:"z",tq:"",tn:40};
+try{Object.assign(st,JSON.parse(localStorage.getItem("mo")||"{}"),{q:"",show:25,tq:"",tn:40})}catch{}
+const save=()=>{try{localStorage.setItem("mo",JSON.stringify({w:st.w,t:st.t,m:st.m,set:st.set,cv:st.cv,cc:st.cc,ca:st.ca,ti:st.ti,ts:st.ts}))}catch{}};
 const zi=()=>X.windows.findIndex(w=>w.id===st.w),Z=a=>a.z[zi()];
 const dark=matchMedia("(prefers-color-scheme: dark)");
 const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -142,11 +154,16 @@ function rowFor(a){
   const z=Z(a),b=h("button",{class:"row",onclick:()=>openIt(a)},h("span",{class:"nm"},a.n),h("span",{class:"mv"},mv(a)),
     h("span",{class:"sub"},[a.g+(a.c==="stock"?", "+a.s:""),a.why,since(a),a.d!==X.asof?fd(a.d)+(a.ok?"":", late data"):""].filter(Boolean).join(". ").replace(/\)\. /g,"). ")),h("span",{class:"zz"},zt(z)));
   if(z!=null)b.append(strip(z));
-  const n=(X.news[a.id]||[]).slice(0,2);
-  return h("li",{},b,n.length&&Math.abs(z||0)>=st.t?h("div",{class:"head"},n.map(newsLink)):null)}
+  const n=(X.news[a.id]||[]).slice(0,2),dl=Math.abs(z||0)>=st.t?dataLine(a):null;
+  return h("li",{},b,dl?h("div",{class:"head"},dl):null,n.length&&Math.abs(z||0)>=st.t?h("div",{class:"head"},n.map(newsLink)):null)}
+// What was released on the day of the move, which is the first thing to rule in or out.
+const evText=e=>`${X.places[e.c]} ${e.n}`+(e.a?` ${neg(e.a)}`:"")+(e.a&&e.e?(e.s==="in line"?`, in line with the ${neg(e.e)} expected`:`, ${e.s} the ${neg(e.e)} expected`):!e.a&&e.e?` (${neg(e.e)} expected)`:"");
+const neg=v=>v.replace(/-(?=[\d$€£¥])|(?<=[$€£¥])-/g,"−");
+function dataLine(a){if(!a.ev)return null;const l=[...a.ev.home,...a.ev.us].map(i=>X.calendar[i]);
+  return l.length?"Data that day: "+l.slice(0,3).map(evText).join("; ")+(l.length>3?`; and ${l.length-3} more`:"")+".":"No major data at home or in the US that day, so the cause is less obvious."}
 const newsLink=n=>h("a",{href:n.u,target:"_blank",rel:"noopener noreferrer"},n.t,h("span",{class:"dim"}," "+n.s));
 
-const MK={all:["Everything",()=>true],bonds:["Bonds and spreads",a=>a.c==="yield"||a.c==="spread"],fx:["FX",a=>a.c==="fx"],idx:["Indices and commodities",a=>a.c==="index"||a.c==="other"],
+const MK={all:["Everything",()=>true],bonds:["Bonds and spreads",a=>a.c==="yield"||a.c==="spread"],fx:["FX",a=>a.c==="fx"],crypto:["Crypto",a=>a.c==="crypto"],idx:["Indices and commodities",a=>a.c==="index"||a.c==="other"],
  stock:["All stocks",a=>a.c==="stock"]};
 for(const g of["S&P 500","FTSE 100","FTSE 250","Euro Stoxx 50","Korea","Japan"])MK[g]=[g,a=>a.g===g];
 function flagged(){
@@ -188,10 +205,58 @@ const cell=(a,label)=>a?h("button",{class:"cell",style:paint(a.ok?Z(a):null)+(a.
 const key=()=>h("div",{class:"key"},"−3σ",h("i",{style:"background:linear-gradient(90deg,var(--down),var(--mid),var(--up))"}),"+3σ");
 function bonds(){
   const A=Object.fromEntries(X.assets.map(a=>[a.id,a])),pick=(c,g)=>X.assets.filter(a=>a.c===c&&(!g||a.g===g));
-  fill($("#bonds"),h("h2",{},"Bonds and FX"),h("p",{class:"dim"},"Blue means the yield or price rose, red means it fell. Stronger colour means further from normal. Tap any square for its chart."),key(),
+  fill($("#bonds"),h("h2",{},"Bonds, FX and crypto"),h("p",{class:"dim"},"Blue means the yield or price rose, red means it fell. Stronger colour means further from normal. Tap any square for its chart."),key(),
     h("h3",{},"Government bond yields"),h("div",{class:"scroll"},h("table",{class:"heat"},h("thead",{},h("tr",{},h("th"),[2,5,10,30].map(t=>h("th",{class:"n"},t+"Y")))),h("tbody",{},X.countries.map(c=>h("tr",{},h("th",{scope:"row"},c.n),[2,5,10,30].map(t=>h("td",{},c.t.includes(t)?cell(A[c.c+t+"Y"]):""))))))),
     h("h3",{},"Curves"),h("div",{class:"tiles"},pick("spread","Curves").map(a=>cell(a,a.n))),h("h3",{},"Spreads between countries"),h("div",{class:"tiles"},pick("spread","Spreads").map(a=>cell(a,a.n))),
-    h("h3",{},"FX"),h("div",{class:"tiles"},pick("fx").map(a=>cell(a,a.n))),h("h3",{},"Indices, commodities and VIX"),h("div",{class:"tiles"},[...pick("index"),...pick("other")].map(a=>cell(a,a.n))))}
+    h("h3",{},"FX"),h("div",{class:"tiles"},pick("fx").map(a=>cell(a,a.n))),h("h3",{},"Crypto"),h("div",{class:"tiles"},pick("crypto").map(a=>cell(a,a.n))),h("h3",{},"Indices, commodities and VIX"),h("div",{class:"tiles"},[...pick("index"),...pick("other")].map(a=>cell(a,a.n))))}
+const LON=(iso,o)=>new Date(iso).toLocaleString("en-GB",{timeZone:"Europe/London",...o}),lday=iso=>new Date(iso).toLocaleDateString("en-CA",{timeZone:"Europe/London"});
+const seg=(opts,cur,on,label)=>h("div",{class:"seg",role:"group","aria-label":label},opts.map(([k,n])=>h("button",{type:"button","aria-pressed":String(k===cur),onclick:()=>on(k)},n)));
+function cal(){
+  const el=$("#cal"),C=X.calendar;if(!C.length){fill(el,h("h2",{},"Economic calendar"),h("p",{},"The calendar didn't load this morning. It should be back tomorrow."));return}
+  const now=new Date().toISOString(),set=(k,v)=>{st[k]=v;save();cal()},today=lday(now);
+  let l=C.filter(e=>!e.hol&&(st.cc==="all"||e.c===st.cc)&&(st.ca==="all"||e.main));
+  const next=l.filter(e=>e.t>now),past=l.filter(e=>e.t<=now).reverse();l=st.cv==="next"?next:past;
+  const days=[];for(const e of l){const d=lday(e.t);if(!days.length||days[days.length-1][0]!==d)days.push([d,[]]);days[days.length-1][1].push(e)}
+  const cap=st.cd||(st.cv==="next"?5:4),hol=d=>[...new Set(C.filter(e=>e.hol&&(st.cc==="all"||e.c===st.cc)&&e.t.slice(0,10)===d).map(e=>X.places[e.c]))];
+  const dn=d=>{const k=(D(d)-D(today))/864e5;return (k===0?"Today, ":k===1?"Tomorrow, ":k===-1?"Yesterday, ":"")+DAY[D(d).getUTCDay()]+" "+fd(d)};
+  const row=e=>h("li",{class:"ev"},h("time",{datetime:e.t},e.allday?"All day":LON(e.t,{hour:"2-digit",minute:"2-digit"})),h("div",{class:"nm"},`${X.places[e.c]} ${e.n}`),
+    e.a||e.e||e.p?h("dl",{},h("div",{},h("dt",{},"Expected"),h("dd",{},e.e?neg(e.e):h("span",{class:"dim"},"none"))),
+      h("div",{},h("dt",{},"Printed"),h("dd",{class:e.a?"big1":"dim"},e.a?neg(e.a):e.t>now?"due":"missing",e.s?h("span",{style:`font-weight:400;color:var(${e.s==="above"?"--up":e.s==="below"?"--down":"--dim"})`}," "+e.s):null)),
+      h("div",{},h("dt",{},"Previous"),h("dd",{},e.p?neg(e.p):h("span",{class:"dim"},"none"),e.r?h("small",{class:"dim",style:"display:block;font-size:12px"},"was "+neg(e.r)):null))):null);
+  const cs=Object.entries(X.places).filter(([c])=>C.some(e=>e.c===c));
+  const got=X.decisions.map(d=>d.c),miss=["CH","SE","NO","KR"].filter(c=>!got.includes(c)).map(c=>X.places[c]);
+  fill(el,h("h2",{},"Economic calendar"),h("p",{class:"dim"},"What's due, what economists expected and what was printed. Times are London."),
+    X.decisions.length?h("h3",{},"Next interest rate decisions"):null,X.decisions.length?h("div",{class:"dec"},X.decisions.map(d=>{const k=Math.round((D(lday(d.t))-D(today))/864e5);return h("div",{},h("b",{},d.bank),`${DAY[D(lday(d.t)).getUTCDay()]} ${fd(lday(d.t))}`,h("span",{class:"dim"},k<=0?", today":k===1?", tomorrow":`, in ${k} days`))})):null,
+    miss.length?h("p",{class:"small dim",style:"margin-top:8px"},`Not listed yet: ${miss.join(", ")}.`):null,
+    h("div",{class:"filters"},seg([["next","Coming up"],["past","Just out"]],st.cv,k=>{st.cd=0;set("cv",k)},"Which events"),seg([["main","Main"],["all","All"]],st.ca,k=>set("ca",k),"How many events"),
+      h("label",{},"Country",h("select",{onchange:e=>set("cc",e.target.value)},h("option",{value:"all"},"Every country"),cs.map(([c,n])=>h("option",{value:c,selected:c===st.cc},n))))),
+    days.length?days.slice(0,cap).map(([d,es])=>{const hh=hol(d);return h("div",{},h("h3",{},dn(d),hh.length?h("span",{class:"dim",style:"font-weight:400"},`. Holiday: ${hh.join(", ")}`):null),h("ul",{class:"rows"},es.map(row)))}):h("p",{},"Nothing matches these filters."),
+    days.length>cap?h("button",{class:"more",onclick:()=>{st.cd=cap+7;cal()}},"Show more days"):null,
+    h("p",{class:"small dim",style:"margin-top:12px"},"“Expected” is the economists' consensus. It's normally published in the week of the release, so later events show none yet. Smaller releases often have none at all."))}
+const TS={z:["Most unusual today",a=>-Math.abs(Z(a)??0)],pace:["Most unusual this month",a=>-(a.tr[6]??0)],up:["Biggest rise today",a=>-a.m],dn:["Biggest fall today",a=>a.m],mu:["Best month",a=>-(a.tr[1]??-1e9)],md:["Worst month",a=>a.tr[1]??1e9],
+  hi:["Closest to 1-year high",a=>-a.tr[4]],lo:["Closest to 1-year low",a=>a.tr[5]],n:["Name, A to Z",a=>a.n]};
+const erText=a=>{if(!a.er)return "";const [l,n]=a.er,today=lday(new Date().toISOString());return n&&n>=today?`Results due ${fd(n)}`:l?`Results ${fd(l)}`:""};
+const pc=(v,n=1)=>v==null?"n/a":sign(v,n)+"%";
+function track(){
+  const el=$("#track"),S=X.assets.filter(a=>a.c==="stock"&&a.tr),sets=["S&P 500","FTSE 100","FTSE 250","Euro Stoxx 50","Korea","Japan"];
+  if(!TS[st.ts])st.ts="z";if(st.ti!=="all"&&!sets.includes(st.ti))st.ti="all";
+  const body=h("div",{}),draw=()=>{
+    const q=st.tq.trim().toLowerCase(),key=TS[st.ts][1];
+    const l=S.filter(a=>(st.ti==="all"||a.g===st.ti)&&(!q||a.n.toLowerCase().includes(q)||a.id.toLowerCase().startsWith(q)||(a.s||"").toLowerCase().includes(q))&&(a.ok||st.ts==="n"||q))
+      .sort((a,b)=>{const x=key(a),y=key(b);return x<y?-1:x>y?1:0});
+    fill(body,h("p",{class:"dim small","aria-live":"polite"},l.length?`${l.length} stocks. Scroll the table sideways for more columns.`:"No stocks match."),
+      l.length?h("div",{class:"panel"},h("div",{class:"scroll"},h("table",{class:"trk"},h("thead",{},h("tr",{},["Stock","Day","Score","Week","Month","Year","From high","Pace"].map((x,i)=>h("th",{class:i?"n":"",scope:"col"},x)))),
+        h("tbody",{},l.slice(0,st.tn).map(a=>{const z=a.ok?Z(a):null;return h("tr",{},h("td",{},h("button",{onclick:()=>openIt(a)},a.n),h("small",{},[a.id,a.ok?"":fd(a.d)+", late",erText(a)].filter(Boolean).join(", "))),
+          h("td",{class:"n"},mv(a)),h("td",{class:"n"},h("span",{class:"hi",style:paint(z)},zt(z))),h("td",{class:"n"},pc(a.tr[0])),h("td",{class:"n"},pc(a.tr[1])),h("td",{class:"n"},pc(a.tr[3],0)),h("td",{class:"n"},a.tr[4]===0?"at high":pc(a.tr[4],0)),
+          h("td",{class:"n",style:a.tr[6]>=1.8?"font-weight:680":""},a.tr[6]==null?"n/a":a.tr[6].toFixed(1)+"×"))}))))):null,
+      l.length>st.tn?h("button",{class:"more",onclick:()=>{st.tn+=100;draw()}},`Show more (${l.length-st.tn} left)`):null)};
+  const odd=S.filter(a=>a.ok&&a.tr[6]!=null).sort((a,b)=>b.tr[6]-a.tr[6]).slice(0,8);
+  fill(el,h("h2",{},"Stock tracker"),h("p",{class:"dim"},`Every stock, ${S.length} in all. Pace is how big its daily moves have been this past month compared with the year before: 1× is normal, 2× is twice as jumpy.`),
+    h("h3",{},"Moving strangely this month"),h("ul",{class:"rows"},odd.map(a=>h("li",{},h("button",{class:"row",onclick:()=>openIt(a)},h("span",{class:"nm"},a.n),h("span",{class:"mv"},a.tr[6].toFixed(1)+"× usual"),
+      h("span",{class:"sub"},[`${a.g}, ${a.s}`,`${pc(a.tr[1])} over the month`,a.tr[7]?`${a.tr[7]} unusual ${a.tr[7]===1?"day":"days"} in the last 21`:""].filter(Boolean).join(". ")),h("span",{class:"zz"},mv(a)+" latest"))))),
+    h("h3",{},"All stocks"),h("div",{class:"filters"},h("label",{},"Index",h("select",{onchange:e=>{st.ti=e.target.value;st.tn=40;save();draw()}},h("option",{value:"all"},"Every index"),sets.map(x=>h("option",{value:x,selected:x===st.ti},x)))),
+      h("label",{},"Sort by",h("select",{onchange:e=>{st.ts=e.target.value;st.tn=40;save();draw()}},Object.entries(TS).map(([k,v])=>h("option",{value:k,selected:k===st.ts},v[0])))),
+      h("label",{style:"flex:1 1 180px"},"Name, ticker or sector",h("input",{type:"search",autocomplete:"off",placeholder:"e.g. Nvidia, BARC, banks",value:st.tq,oninput:e=>{st.tq=e.target.value;st.tn=40;draw()}}))),body);draw()}
 function stocks(){
   const sets=["S&P 500","FTSE 100","FTSE 250","Euro Stoxx 50","Korea","Japan"],by={};if(!sets.includes(st.set))st.set=sets[0];
   X.assets.filter(a=>a.g===st.set).forEach(a=>(by[a.s]??=[]).push(a));
@@ -223,7 +288,7 @@ function dataNotes(){
     h("p",{},"Stock scores include dividends, so a share going ex-dividend isn't flagged for it. Headlines are matched by name and date. They are a lead to follow up, not proof of the cause."),
     h("h3",{},"Late today"),l.length?h("p",{},`${l.length} of ${X.assets.length} markets had no fresh close, so they aren't flagged: `+l.slice(0,40).map(a=>`${a.n} (${a.gap?"missing a day":fd(a.d)})`).join(", ")+(l.length>40?` and ${l.length-40} more.`:".")):h("p",{},"Nothing. Every market had a fresh close."),
     X.missing.length?h("p",{},"No data at all for: "+X.missing.join(", ")+"."):null,
-    h("h3",{},"Sources"),h("p",{},"Stocks, FX and commodities come from Yahoo Finance, bond yields from CNBC, index members from Wikipedia, and headlines from Google News, CNBC and the BBC. These are free and unofficial, so check a number before relying on it."))}
+    h("h3",{},"Sources"),h("p",{},"Stocks, FX, crypto and commodities come from Yahoo Finance and bond yields from CNBC. In the calendar, consensus forecasts come from ForexFactory and Finviz, and times and printed figures mainly from MetaQuotes. US results dates are from Yahoo, index members from Wikipedia, and headlines from Google News, CNBC and the BBC. These are free and unofficial, so check a number before relying on it."))}
 
 let last;
 async function openIt(a){
@@ -232,7 +297,9 @@ async function openIt(a){
   d.replaceChildren(h("div",{class:"dh"},h("div",{},h("h2",{id:"dt"},a.n),h("div",{class:"dim small"},a.g+(a.c==="stock"?", "+a.s:"")+". "+DAY[D(a.d).getUTCDay()]+" "+fd(a.d)+(a.ok?"":", late data"))),h("button",{class:"close","aria-label":"Close",onclick:()=>d.close()},"×")),body);
   body.append(h("div",{class:"big"},mv(a)),h("div",{class:"dim"},`to ${lvl(a,a.l)}`),
     h("div",{class:"zs","aria-label":"Score by lookback"},X.windows.map((w,i)=>h("div",{style:paint(a.z[i])},h("small",{},w.id),a.z[i]==null?"n/a":sign(a.z[i],1)))),
-    a.why?h("p",{},a.why+"."):null,h("p",{},a.since==null?"The biggest move of its kind in the data.":`Last ${a.m>=0?"rise":"fall"} at least this big: ${fd(a.since,true)}.`));
+    a.why?h("p",{},a.why+"."):null,dataLine(a)?h("p",{},dataLine(a)):null,
+    a.tr?h("dl",{class:"facts"},[["Week",pc(a.tr[0])],["Month",pc(a.tr[1])],["3 months",pc(a.tr[2])],["Year",pc(a.tr[3])],["From 1-year high",pc(a.tr[4])],["From 1-year low",pc(a.tr[5])],["Pace this month",a.tr[6]==null?"n/a":a.tr[6].toFixed(1)+"×"],["Unusual days, last 21",String(a.tr[7])]].map(([k,v])=>h("div",{},h("dt",{},k),h("dd",{},v)))):null,
+    erText(a)?h("p",{},erText(a)+"."):null,h("p",{},a.since==null?"The biggest move of its kind in the data.":`Last ${a.m>=0?"rise":"fall"} at least this big: ${fd(a.since,true)}.`));
   const n=X.news[a.id]||[];if(n.length)body.append(h("h3",{},"Headlines"),h("ul",{class:"news"},n.map(x=>h("li",{},h("a",{href:x.u,target:"_blank",rel:"noopener noreferrer"},x.t),h("small",{},`${x.s}, ${fd(x.d.slice(0,10))}`)))));
   body.append(links(a.q));const slot=h("div",{},h("p",{class:"dim"},"Loading chart…"));body.append(slot);
   if(!d.open)d.showModal();d.scrollTop=0;
@@ -261,7 +328,7 @@ function plot(title,d,v,f,kind,lines){
   g.addEventListener("pointermove",move);g.addEventListener("pointerdown",move);g.addEventListener("pointerleave",()=>{cross.setAttribute("visibility","hidden");tip.textContent=`${fd(d[n-1],true)}: ${f(v[n-1])}`});g.style.touchAction="pan-y";
   return h("figure",{},h("figcaption",{},title),tip,g)}
 
-function scored(){flagged();bonds();stocks()}
+function scored(){flagged();bonds();stocks();track()}
 (async()=>{
   try{const r=await fetch("data.json?t="+Math.floor(Date.now()/3e5));if(!r.ok)throw 0;X=await r.json()}catch{$("#when").textContent="The data didn't load. Check your connection and refresh.";return}
   if(!X.windows.some(w=>w.id===st.w))st.w=X.default;if(!MK[st.m])st.m="all";
@@ -270,7 +337,7 @@ function scored(){flagged();bonds();stocks()}
   $("#win").append(...X.windows.map(w=>h("button",{type:"button","aria-label":WN[w.id],"aria-pressed":String(w.id===st.w),onclick:e=>{st.w=w.id;st.show=25;save();document.querySelectorAll("#win button").forEach(x=>x.setAttribute("aria-pressed",String(x===e.currentTarget)));scored()}},w.id)));
   $("#mkt").append(...Object.entries(MK).map(([k,v])=>h("option",{value:k,selected:k===st.m},v[0])));$("#thr").value=String(st.t);
   $("#thr").onchange=e=>{st.t=+e.target.value;st.show=25;save();flagged()};$("#mkt").onchange=e=>{st.m=e.target.value;st.show=25;save();flagged()};$("#find").oninput=e=>{st.q=e.target.value;flagged()};
-  today();scored();step();after();news();dataNotes();dark.addEventListener("change",scored);
+  today();scored();cal();step();after();news();dataNotes();dark.addEventListener("change",scored);
   const d=$("#dlg");d.addEventListener("click",e=>{if(e.target===d)d.close()});d.addEventListener("close",()=>last&&last.focus&&last.focus());
   const nav=[...document.querySelectorAll("nav a")],secs=nav.map(a=>$(a.getAttribute("href")));let cur;
   const spy=()=>{let i=secs.findLastIndex(x=>x.getBoundingClientRect().top<120);if(i<0)i=0;if(innerHeight+scrollY>=document.body.scrollHeight-4)i=secs.length-1;if(i!==cur){cur=i;nav.forEach((a,j)=>j===i?a.setAttribute("aria-current","true"):a.removeAttribute("aria-current"));const p=nav[i].parentElement;p.scrollTo({left:nav[i].offsetLeft-p.offsetLeft-60,behavior:"smooth"})}};

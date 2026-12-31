@@ -12,7 +12,10 @@ def asset(n, c, z, m, ok=True, k="price"):
 
 def data(assets, news=None):
     return dict(windows=[{"id": "3m"}], default="3m", threshold=2.0, assets=assets, asof="2026-12-29", news=news or {},
-                mood={"score": 40}, stale=[1])
+                mood={"score": 40}, stale=[1], built="2026-12-30T06:50+00:00", places={"US": "United States"}, calendar=[
+                    dict(t="2026-12-30T13:30+00:00", c="US", n="Initial Jobless Claims", e="188K", p="181K", main=True),
+                    dict(t="2026-12-30T13:30+00:00", c="US", n="Small thing", e="1", p="2", main=False),
+                    dict(t="2026-12-31T13:30+00:00", c="US", n="Later thing", e="1", p="2", main=True)])
 
 
 class TestEmail(unittest.TestCase):
@@ -26,6 +29,9 @@ class TestEmail(unittest.TestCase):
         self.assertNotIn("Calm", text)
         self.assertNotIn("<script>", html)
         self.assertIn("https://page", html)
+        self.assertIn("13:30 United States Initial Jobless Claims: expected 188K, previous 181K", text)
+        self.assertNotIn("Small thing", text)
+        self.assertNotIn("Later thing", text)
 
     def test_quiet_day(self):
         self.assertEqual(email_alert.compose(data([asset("A", "fx", 0.2, 0.1)]), "u")[0], "No outliers, Tue 29 Dec")

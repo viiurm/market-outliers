@@ -8,6 +8,8 @@ Two free sources are combined, because neither is enough alone:
   * ForexFactory's public weekly feed has the real consensus, but only for the current week and
     without printed values. Each day's consensus is saved in data/consensus.json so that
     last week's numbers are still there on Monday and a history of surprises builds up.
+  * Finviz has US consensus and printed values for the current week. It only fills US gaps, because
+    MetaQuotes sometimes leaves a print such as weekly jobless claims blank.
 """
 from __future__ import annotations
 
@@ -48,6 +50,12 @@ ALIAS = {
     "snb policy rate": "snb interest rate decision", "chicago pmi": "mni chicago business barometer",
     "crude oil inventories": "eia crude oil stocks change", "natural gas storage": "eia natural gas storage change",
     "fomc meeting minutes": "fomc minutes", "claimant count change": "claimant count change",
+    "kof economic barometer": "kof leading indicator", "m3 money supply y/y": "ecb m3 money supply y/y",
+    "private loans y/y": "ecb households loans y/y", "cb consumer confidence": "cb consumer confidence index",
+    # Finviz's names
+    "non farm payrolls": "nonfarm payrolls", "adp employment change": "adp nonfarm employment change", "inflation rate m/m": "cpi m/m",
+    "inflation rate y/y": "cpi y/y", "core inflation rate m/m": "core cpi m/m", "core inflation rate y/y": "core cpi y/y",
+    "gdp growth rate q/q": "gdp q/q", "jolts": "jolts job openings", "ism services": "ism non-manufacturing pmi",
     "average earnings index 3m/y": "average weekly earnings, total pay y/y", "ism services pmi": "ism non-manufacturing pmi",
 }
 
@@ -56,9 +64,9 @@ MAIN = re.compile(
     r"interest rate decision|deposit facility rate|\bcpi\b|\bhicp\b|pce price|nonfarm payrolls|unemployment rate|employment change|"
     r"jobless claims|average (hourly|weekly) earnings|wage price index|\bgdp\b|retail sales|\bism\b|"
     r"(manufacturing|services|composite) pmi|fomc|minutes|press conference|(governor|chair|president) \w+ (speech|testimony)|"
-    r"jolts|tankan|\bifo\b|\bzew\b|michigan consumer sentiment|ppi m/m|monetary policy (report|statement)|outlook report", re.I)
-MINOR = re.compile(r"n\.s\.a|excl|ex\.? |expectations|cleveland|dallas|richmond|trimmed|weighted|continuing|4-week|private|manufacturing payrolls|"
-                   r"government payrolls|participation|deflator|price index q/q|control|\bcpi$|\bhicp$|new orders|employment index|prices paid", re.I)
+    r"jolts|tankan|durable goods orders m/m|cb consumer confidence|michigan inflation expectations|labor cash earnings|policy meeting accounts|\bifo\b|\bzew\b|michigan consumer sentiment|ppi m/m|monetary policy (report|statement)|outlook report", re.I)
+MINOR = re.compile(r"n\.s\.a|excl|\bex\b|price expectations|consumer expectations|cleveland|dallas|richmond|trimmed|weighted|continuing|4-week|private|manufacturing payrolls|"
+                   r"government payrolls|participation|deflator|price index q/q|control|\bcpi$|\bhicp$|new orders|employment index|prices paid|\bu6\b|gdp sales|full-time|deficit|electronic card|^core durable", re.I)
 
 
 def clean(v) -> str:
@@ -150,9 +158,30 @@ def parse_forexfactory(rows: list[dict]) -> list[dict]:
     return out
 
 
+def parse_finviz(page: str) -> list[dict]:
+    """US rows from the data embedded in Finviz's calendar page. Its times are New York times."""
+    out, dec, i = [], json.JSONDecoder(), 0
+    swap = {"mom": "m/m", "yoy": "y/y", "qoq": "q/q"}
+    while (i := page.find('{"calendarId"', i)) >= 0:
+        try:
+            e, end = dec.raw_decode(page, i)
+        except ValueError:
+            i += 1
+            continue
+        i = end
+        if e.get("allDay") or not e.get("date"):
+            continue
+        when = dt.datetime.fromisoformat(e["date"]).replace(tzinfo=ZoneInfo("America/New_York")).astimezone(UTC)
+        name = re.sub(r"\b(mom|yoy|qoq)\b", lambda m: swap[m[0].lower()], e["event"], flags=re.I)
+        # "teforecast" is a model's guess, so only the consensus in "forecast" counts as expected.
+        out.append({"t": when.isoformat(timespec="minutes"), "c": "US", "n": name, "e": clean(e.get("forecast")), "p": clean(e.get("previous")),
+                    "a": clean(e.get("actual")), "impact": "High" if e.get("importance") == 3 else ""})
+    return out
+
+
 # ---------- joining the two ----------
 
-STAGE = re.compile(r"\b(prelim|preliminary|flash|final|revised|advance|adv|second estimate)\b|[,.()]", re.I)
+STAGE = re.compile(r"\b(prelim|preliminary|prel|flash|final|revised|advance|adv|second estimate|2nd est|3rd est)\b|[,.()]", re.I)
 PERIOD = re.compile(r"\b([mqy3w])/([mqy])\b", re.I)
 
 
@@ -170,10 +199,9 @@ def similarity(ff: dict, mq: dict) -> float:
     if ("core" in a) != ("core" in b):
         return 0.0
     score = 1.0 if a == b else SequenceMatcher(None, " ".join(sorted(a.split())), " ".join(sorted(b.split()))).ratio()
-    agree = same_value(ff["p"], mq["p"])
-    if agree is None and mq["r"]:
-        agree = same_value(ff["p"], mq["r"])
-    return score + (0.3 if agree else -0.25 if agree is False else 0.0)
+    # The previous figure is a strong clue, but it may since have been revised, so check both versions.
+    checks = [x for x in (same_value(ff["p"], mq["p"]), same_value(ff["p"], mq["r"])) if x is not None]
+    return score + (0.3 if any(checks) else -0.25 if checks and score < 1 else 0.0)
 
 
 def join(events: list[dict], consensus: list[dict]) -> tuple[int, list[dict]]:
@@ -195,7 +223,8 @@ def join(events: list[dict], consensus: list[dict]) -> tuple[int, list[dict]]:
             continue
         used_f.add(i)
         used_e.add(j)
-        e["e"] = f["e"]
+        e["e"] = e["e"] or f["e"]
+        e["a"] = e["a"] or f.get("a", "")
         if f.get("impact") == "High":
             e["main"] = True
     left = [f for i, f in enumerate(consensus) if i not in used_f and f["e"]]
@@ -205,12 +234,14 @@ def join(events: list[dict], consensus: list[dict]) -> tuple[int, list[dict]]:
 def remember(new: list[dict], now: dt.datetime) -> list[dict]:
     """Merge today's consensus into the saved file. A figure is frozen once the release is out."""
     saved = json.loads(STORE.read_text()) if STORE.exists() else []
-    known = {(e["c"], e["n"], e["t"][:10]): e for e in saved}
+    known = {(e["c"], e["n"], e["t"][:10], e.get("src", "")): e for e in saved}
     for e in new:
-        k = (e["c"], e["n"], e["t"][:10])
+        k = (e["c"], e["n"], e["t"][:10], e.get("src", ""))
         out_already = dt.datetime.fromisoformat(e["t"]) < now
-        if e["e"] and (k not in known or not out_already):
-            known[k] = {x: e[x] for x in ("t", "c", "n", "e", "p", "impact")}
+        if (e["e"] or e.get("a")) and (k not in known or not out_already):
+            known[k] = {x: e.get(x, "") for x in ("t", "c", "n", "e", "p", "a", "impact", "src")}
+        elif k in known and e.get("a") and not known[k].get("a"):
+            known[k]["a"] = e["a"]  # the print arrives later; the consensus stays as it was
     rows = sorted(known.values(), key=lambda e: (e["t"], e["c"], e["n"]))
     STORE.parent.mkdir(exist_ok=True)
     STORE.write_text("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n]\n")
@@ -228,6 +259,11 @@ def load(now: dt.datetime) -> tuple[list[dict], list[dict], list[str]]:
     except Exception as e:  # noqa: BLE001
         print("calendar failed:", type(e).__name__, str(e)[:120])
         return [], [], ["The economic calendar did not load today"]
+    backup = []
+    try:
+        backup = [{**e, "src": "finviz"} for e in parse_finviz(sources.get("https://finviz.com/calendar/economic", sources.POLITE, tries=2).text)]
+    except Exception as e:  # noqa: BLE001
+        print("US backup failed:", type(e).__name__, str(e)[:120])
     try:
         fresh = forexfactory()
     except Exception as e:  # noqa: BLE001
@@ -235,13 +271,19 @@ def load(now: dt.datetime) -> tuple[list[dict], list[dict], list[str]]:
         fresh = []
         warnings.append("Today's consensus forecasts did not load, so some expected figures may be missing")
     start = (now - dt.timedelta(days=10)).isoformat()
-    book = [e for e in remember(fresh, now) if e["t"] >= start]
+    saved = [e for e in remember(fresh + backup, now) if e["t"] >= start]
+    book = [e for e in saved if e.get("src") != "finviz"]
     n, left = join(events, book)
+    had = sum(bool(e["a"]) for e in events)
+    m, _ = join(events, [e for e in saved if e.get("src") == "finviz"])
+    print(f"US backup: matched {m} of {len(backup)} rows, filled {sum(bool(e['a']) for e in events) - had} missing prints")
     print(f"calendar: {len(events)} events, consensus for {n} of {len(book)}; unmatched: {[(e['c'], e['n']) for e in left]}")
     for f in left:  # a consensus with no partner is still worth showing
         events.append({"t": f["t"], "c": f["c"], "n": f["n"], "a": "", "e": f["e"], "p": f["p"], "r": "", "main": f["impact"] == "High",
                        "hol": False, "allday": False, "lone": True})
     for e in events:
+        if re.search(r"\bhicp\b", e["n"], re.I) and not e["e"] and e["c"] != "EZ":
+            e["main"] = False  # the national CPI is the one quoted, unless the consensus is for this version
         e["s"] = surprise(e["a"], e["e"])
     decisions, seen = [], set()
     for e in sorted(events, key=lambda e: e["t"]):
