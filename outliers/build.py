@@ -124,6 +124,67 @@ def hold_back_gaps(assets, regions) -> list[str]:
     return out
 
 
+# ---------- regressions ----------
+
+def drivers(assets) -> dict[str, pd.DataFrame]:
+    """For each stock, its index's moves and the average move of the OTHER stocks in its sector.
+
+    The stock itself is left out of its sector average, or a big move would partly explain itself.
+    """
+    out: dict[str, pd.DataFrame] = {}
+    groups: dict = {}
+    for a in assets.values():
+        if a["cls"] == "stock" and a["bench"] in assets:
+            groups.setdefault((a["bench"], a["group"], a["sector"]), []).append(a)
+    for (bench, _, _), members in groups.items():
+        ix = assets[bench]["mv"].rename("index")
+        if len(members) < 4:  # too few others to call it a sector
+            out |= {a["id"]: ix.to_frame() for a in members}
+            continue
+        mv = pd.concat([a["mv"].rename(a["id"]) for a in members], axis=1, sort=True)
+        total, count = mv.sum(axis=1), mv.count(axis=1)
+        for a in members:
+            others = (total - mv[a["id"]].fillna(0)) / (count - mv[a["id"]].notna()).where(lambda n: n >= 3)
+            out[a["id"]] = pd.concat([ix, others.rename("sector")], axis=1, sort=True)
+    return out
+
+
+def add_leftovers(assets) -> None:
+    x = drivers(assets)
+    for a in assets.values():
+        a["reg"] = stats.leftover(a["mv"], x[a["id"]]) if a["id"] in x else None
+        # What decides whether a stock is flagged: its own move where we can work it out, the whole move otherwise.
+        a["zf"] = a["reg"]["z"] if a["reg"] else a["z"]
+
+
+def fx_against_rates(assets) -> dict:
+    rows, pairs = [], {}
+    for s, (b, q) in config.RATE_GAPS.items():
+        if not all(k in assets for k in (s, b, q)):
+            continue
+        fx = assets[s]["levels"]
+        gap = ((assets[b]["levels"] - assets[q]["levels"]) * 100).dropna()
+        pairs[s] = (fx, gap)
+        spans = {n: stats.rate_link(fx, gap, d) for n, d in (("1m", 21), ("3m", 63), ("6m", 126))}
+        main_ = spans["3m"]
+        if not main_ or main_["z"] is None:
+            continue
+        df = pd.concat([fx.rename("f"), gap.rename("g")], axis=1, sort=True).dropna().tail(64)
+        base = df.f.iloc[0]
+        rows.append({
+            "id": s, "n": assets[s]["name"], "tenor": b[2:], "date": main_["date"].date().isoformat(), "linked": main_["t"] >= 2,
+            "per10": r((math.exp(main_["beta"] * 10) - 1) * 100, 2), "t": r(main_["t"], 1), "r2": r(main_["r2"] * 100, 0),
+            "gap": r(gap.iloc[-1], 0), "gapch": r(main_["gap_change"], 0), "actual": r(pct(main_["actual"]), 1), "implied": r(pct(main_["implied"]), 1),
+            "z": r(main_["z"], 2), "spans": {k: None if not v or v["z"] is None else {"z": r(v["z"], 2), "ok": v["t"] >= 2} for k, v in spans.items()},
+            "days": [d.date().isoformat() for d in df.index], "fx": [float(f"{v:.6g}") for v in df.f],
+            "path": [float(f"{base * math.exp(main_['beta'] * (g - df.g.iloc[0])):.6g}") for g in df.g]})
+    rows.sort(key=lambda d: (not d["linked"], -abs(d["z"])))
+    hist = stats.gaps_close(pairs)
+    if hist:
+        hist = {"cases": hist["cases"], "months": hist["months"], "share": r(hist["share"] * 100, 0), "mean": r(hist["mean"] * 100, 2), "t": r(hist["t"], 1)}
+    return {"rows": rows, "history": hist}
+
+
 # ---------- what explains a move ----------
 
 def explain(a: dict, assets: dict, sector_median: dict) -> str:
@@ -132,20 +193,14 @@ def explain(a: dict, assets: dict, sector_median: dict) -> str:
     if a["cls"] == "stock":
         ix = same_day(assets.get(a["bench"]))
         sec = sector_median.get((a["group"], a["sector"], a["date"]))
-        sgn = 1 if a["raw"] > 0 else -1
         sec_txt = f"{a['sector']} median {sec[0]:+.1f}%" if sec and sec[1] >= 3 else None
         ix_txt = f"{ix['name']} {ix['move']:+.1f}%" if ix else None
-        facts = ", ".join(t for t in (sec_txt, ix_txt) if t)
-        if ix:
-            joined = pd.concat([a["mv"], ix["mv"]], axis=1, keys=["a", "i"], sort=True).dropna().iloc[:-1].tail(252)
-            if len(joined) > 100 and joined.i.var() > 0:
-                beta = joined.a.cov(joined.i) / joined.i.var()
-                if sgn * beta * ix["raw"] >= 0.5 * abs(a["raw"]):
-                    return f"Mostly the wider market ({facts})"
-        if sec_txt and sgn * sec[0] >= 0.5 * abs(a["move"]):
-            return f"Moved with its sector ({facts})"
-        # Without the index we cannot rule out a market-wide move, so only give the facts.
-        return (f"Specific to this company ({facts})" if ix else facts) if facts else ""
+        facts = ", ".join(x for x in (sec_txt, ix_txt) if x)
+        if not a.get("reg"):
+            return facts
+        ex, own = pct(a["reg"]["explained"]), a["move"] - pct(a["reg"]["explained"])
+        label = "Mostly its market and sector" if ex * a["move"] > 0 and abs(ex) >= 0.5 * abs(a["move"]) else "Specific to this company"
+        return f"{label}: they explain {ex:+.1f}%, leaving {own:+.1f}%" + (f" ({facts})" if facts else "")
     if a["cls"] == "yield":
         code, tenor = a["id"][:2], a["id"][2:]
         peers = [assets.get(c + tenor) for c, *_ in config.COUNTRIES if c != code]
@@ -246,7 +301,7 @@ def ft_bbg_query(a: dict) -> str:
 
 def pick_news_jobs(assets) -> dict:
     def worst(a):
-        zs = [abs(a["z"][w]) for w in ("1m", "3m", "6m", "1y") if a["z"][w] is not None]
+        zs = [abs(z[w]) for z in (a["z"], a["zf"]) for w in ("1m", "3m", "6m", "1y") if z[w] is not None]
         return max(zs, default=0)
     hot = [a for a in assets.values() if a["fresh"] and worst(a) >= config.THRESHOLD]
     # Bonds, FX and indices first: there are few of them and they set the story.
@@ -364,7 +419,7 @@ def list_join(xs: list[str]) -> str:
     return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
 
 
-def write_note(assets, md, rels, news, events, now) -> list[dict]:
+def write_note(assets, md, rels, news, events, now, rates) -> list[dict]:
     """Short paragraphs built only from the numbers above, each with an optional headline."""
     w = stats.DEFAULT_WINDOW
     out: list[dict] = []
@@ -405,17 +460,21 @@ def write_note(assets, md, rels, news, events, now) -> list[dict]:
     cl = clusters(assets)
     if cl:
         say("Whole sectors that moved together: " + list_join([f"{c['group']} {c['sector']} ({c['hit']} of {c['of']} flagged, median {c['median']:+.1f}%)" for c in cl[:3]]) + ".")
-    st = sorted((a for a in assets.values() if a["cls"] == "stock" and a["fresh"] and a["z"][w] is not None), key=lambda a: -abs(a["z"][w]))
+    st = sorted((a for a in assets.values() if a["cls"] == "stock" and a["fresh"] and a["zf"][w] is not None), key=lambda a: -abs(a["zf"][w]))
     if st:
-        n = sum(abs(a["z"][w]) >= config.THRESHOLD for a in st)
+        n = sum(abs(a["zf"][w]) >= config.THRESHOLD for a in st)
         luck = stats.chance_rate(config.THRESHOLD, stats.WINDOWS[w]) * len(st)
-        say(f"{n} of {len(st)} stocks were flagged, against about {luck:.0f} expected by luck. The most extreme: " +
-            list_join([f"{a['name']} {fmt_move(a)} ({a['z'][w]:+.1f}σ)" for a in st[:3]]) + ".", *[a["id"] for a in st[:3]])
+        say(f"{n} of {len(st)} stocks were flagged once their index and sector were taken out, against about {luck:.0f} expected by luck. The most extreme: " +
+            list_join([f"{a['name']} {fmt_move(a)} ({a['zf'][w]:+.1f}σ)" for a in st[:3]]) + ".", *[a["id"] for a in st[:3]])
     broken = [x for x in rels if abs(x["z"]) >= config.THRESHOLD and assets[x["yid"]]["fresh"]]
     if broken:
         b = broken[0]
         u = lambda k: "bp" if k == "yield" else "%"  # noqa: E731
         say(f"Out of step: {b['y']} moved {b['actual']:+.1f}{u(b['yu'])} when {b['x']}'s {b['xmove']:+.1f}{u(b['xu'])} would normally mean about {b['expected']:+.1f}{u(b['yu'])}.")
+    off = [x for x in rates["rows"] if x["linked"] and abs(x["z"]) >= config.THRESHOLD]
+    if off:
+        x = off[0]
+        say(f"{x['n']} has drifted from interest rates: it moved {x['actual']:+.1f}% over three months, when the {x['tenor'][0]}-year rate gap implied about {x['implied']:+.1f}% ({x['z']:+.1f}σ).")
     today = now.astimezone(LONDON).date().isoformat()
     due = [e for e in events if e["main"] and econ.local_day(e, "Europe/London") == today and e["t"] > now.isoformat()]
     if due:
@@ -468,6 +527,8 @@ def main() -> None:
     warnings += cal_warnings
     results = sources.earnings(asof, now)
     print(f"earnings dates: {sum(u['id'] in results for u in uni)} stocks")
+    add_leftovers(assets)
+    rates = fx_against_rates(assets)
     med = sector_medians(assets)
     for a in assets.values():
         a["why"] = explain(a, assets, med)
@@ -481,7 +542,7 @@ def main() -> None:
     if not macro:
         warnings.append("The general news feeds did not load")
     md, rels = mood(assets, asof), relationships(assets)
-    note = write_note(assets, md, rels, news, events, now)
+    note = write_note(assets, md, rels, news, events, now, rates)
 
     OUT.mkdir(exist_ok=True)
     (OUT / "series").mkdir(exist_ok=True)
@@ -493,6 +554,10 @@ def main() -> None:
                      "why": a["why"], "q": ft_bbg_query(a)})
         if a["ev"] is not None:
             rows[-1]["ev"] = a["ev"]
+        if a.get("reg"):
+            g = a["reg"]
+            rows[-1]["o"] = [r(g["z"][w], 2) for w in stats.WINDOWS]
+            rows[-1]["rg"] = [r(a["move"] - pct(g["explained"]), 2), r(pct(g["explained"]), 2), r(g["r2"] * 100, 0)] + [r(b, 2) for b in g["betas"]]
         if a["cls"] in ("stock", "crypto"):
             tr = stats.tracker(a["mv"], a["z63"], a["levels"])
             rows[-1]["tr"] = [r(None if tr[k] is None else pct(tr[k]), 1) for k in ("w1", "m1", "m3", "y1")] + \
@@ -510,7 +575,7 @@ def main() -> None:
         "luck": {w: {str(t): r(stats.chance_rate(t, n) * 100, 2) for t in (2, 2.5, 3)} for w, n in stats.WINDOWS.items()},
         "countries": [{"c": c, "n": n, "t": list(ts)} for c, n, ts in config.COUNTRIES],
         "mood": md, "note": note, "assets": rows, "news": news, "macro": macro, "rels": rels,
-        "calendar": events, "places": econ.NAMES, "decisions": decisions,
+        "calendar": events, "places": econ.NAMES, "decisions": decisions, "rates": rates,
         "after": after_big_moves(assets), "stale": stale, "missing": missing, "warnings": warnings,
     }
     (OUT / "data.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
@@ -523,13 +588,16 @@ def main() -> None:
 def log_flags(assets, asof) -> None:
     """Keep a permanent record of what was flagged each day, so the screener can be judged later."""
     path = ROOT / "data" / "flag_log.csv"
-    old = list(csv.reader(path.open())) if path.exists() else [["date", "id", "name", "move", "unit", "z_3m"]]
+    old = list(csv.reader(path.open())) if path.exists() else [["date", "id", "name", "move", "unit", "z_3m", "z_3m_own"]]
+    if len(old[0]) == 6:  # older rows were judged on the whole move only
+        old = [old[0] + ["z_3m_own"]] + [row + [""] for row in old[1:]]
     have = {(row[0], row[1]) for row in old[1:]}
     w = stats.DEFAULT_WINDOW
     for a in assets.values():
         key = (a["date"].isoformat(), a["id"])
-        if a["fresh"] and abs(a["z"][w] or 0) >= config.THRESHOLD and key not in have:
-            old.append([*key, a["name"], f"{a['move']:.2f}", "bp" if a["kind"] == "yield" else "%", f"{a['z'][w]:.2f}"])
+        own = a["reg"]["z"][w] if a.get("reg") else None
+        if a["fresh"] and max(abs(a["z"][w] or 0), abs(own or 0)) >= config.THRESHOLD and key not in have:
+            old.append([*key, a["name"], f"{a['move']:.2f}", "bp" if a["kind"] == "yield" else "%", "" if a["z"][w] is None else f"{a['z'][w]:.2f}", "" if own is None else f"{own:.2f}"])
     with path.open("w", newline="") as f:
         csv.writer(f, lineterminator="\n").writerows(old)
 

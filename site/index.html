@@ -71,7 +71,7 @@ th{font-weight:500;color:var(--dim);text-align:left;padding:4px 8px 4px 0;white-
 .ev .nm{font-weight:550;line-height:1.35}.ev dl{grid-column:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 10px;margin:4px 0 0;font-size:15px;font-variant-numeric:tabular-nums}
 .ev dt{font-size:12px;color:var(--dim)}.ev dd{margin:0;overflow-wrap:anywhere}.ev .big1{font-weight:680}
 @media(min-width:720px){.ev{grid-template-columns:52px 1fr 330px;align-items:center}.ev dl{grid-column:3;margin:0}}
-.trk{border-spacing:0;min-width:660px;font-variant-numeric:tabular-nums}.trk th,.trk td{padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.trk{border-spacing:0;min-width:740px;font-variant-numeric:tabular-nums}.trk th,.trk td{padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 .trk td:first-child,.trk th:first-child{position:sticky;left:0;background:var(--card);white-space:normal;width:190px;min-width:150px;max-width:210px;z-index:1}
 .trk button{background:none;border:0;padding:0;text-align:left;font-weight:600;cursor:pointer;line-height:1.3}.trk button:hover{text-decoration:underline;text-underline-offset:3px}
 .trk small{display:block;color:var(--dim);font-size:12px;line-height:1.35}.trk .hi{border-radius:5px;padding:3px 7px}
@@ -100,7 +100,7 @@ footer{padding:26px 0 50px}
 <body>
 <header class="top"><h1>Market outliers</h1><p class="dim" id="when" style="margin:6px 0 0">Loading…</p></header>
 <nav aria-label="Sections"><div>
-<a href="#today">Today</a><a href="#flagged">Flagged</a><a href="#cal">Calendar</a><a href="#bonds">Bonds, FX and crypto</a><a href="#track">Stocks</a><a href="#stocks">Stock map</a><a href="#step">Out of step</a><a href="#after">After big moves</a><a href="#news">News</a><a href="#data">Data</a>
+<a href="#today">Today</a><a href="#flagged">Flagged</a><a href="#cal">Calendar</a><a href="#bonds">Bonds, FX and crypto</a><a href="#rates">FX and rates</a><a href="#track">Stocks</a><a href="#stocks">Stock map</a><a href="#step">Out of step</a><a href="#after">After big moves</a><a href="#news">News</a><a href="#data">Data</a>
 </div></nav>
 <main>
 <section id="today"></section>
@@ -109,9 +109,10 @@ footer{padding:26px 0 50px}
 <label>Compared with the last<span class="seg" id="win" role="group" aria-label="Lookback"></span></label>
 <label>Flag beyond<select id="thr"><option value="2">2 SD</option><option value="2.5">2.5 SD</option><option value="3">3 SD</option></select></label>
 <label>Market<select id="mkt"></select></label>
+<label>Judge stocks by<select id="basis"><option value="own">Their own move</option><option value="raw">The whole move</option></select></label>
 <label style="flex:1 1 180px">Find a market<input type="search" id="find" placeholder="e.g. Samsung, BTP, GBP" autocomplete="off"></label>
 </div><div id="flist"></div></section>
-<section id="cal"></section><section id="bonds"></section><section id="track"></section><section id="stocks"></section><section id="step"></section><section id="after"></section><section id="news"></section>
+<section id="cal"></section><section id="bonds"></section><section id="rates"></section><section id="track"></section><section id="stocks"></section><section id="step"></section><section id="after"></section><section id="news"></section>
 <section id="data"></section>
 <footer class="dim small">A personal project. It describes past moves and isn't investment advice.</footer>
 </main>
@@ -129,10 +130,10 @@ const mv=a=>a.k==="yield"?sign(a.m,1)+"bp":sign(a.m,Math.abs(a.m)<1?2:1)+"%";
 const zt=z=>z==null?"n/a":sign(z,1)+"σ";
 const lvl=(a,v)=>a.c==="spread"?(v*100).toFixed(0)+"bp":a.k==="yield"?v.toFixed(2)+"%":v>=1000?v.toLocaleString("en-GB",{maximumFractionDigits:0}):v>=20?v.toFixed(2):v.toFixed(4);
 const WN={"1w":"week","1m":"month","3m":"3 months","6m":"6 months","1y":"year","5y":"5 years","10y":"10 years"};
-let X,st={w:"3m",t:2,m:"all",q:"",set:"S&P 500",show:25,cv:"next",cc:"all",ca:"main",ti:"all",ts:"z",tq:"",tn:40};
+let X,st={w:"3m",t:2,m:"all",q:"",set:"S&P 500",show:25,cv:"next",cc:"all",ca:"main",ti:"all",ts:"z",tq:"",tn:40,b:"own"};
 try{Object.assign(st,JSON.parse(localStorage.getItem("mo")||"{}"),{q:"",show:25,tq:"",tn:40})}catch{}
-const save=()=>{try{localStorage.setItem("mo",JSON.stringify({w:st.w,t:st.t,m:st.m,set:st.set,cv:st.cv,cc:st.cc,ca:st.ca,ti:st.ti,ts:st.ts}))}catch{}};
-const zi=()=>X.windows.findIndex(w=>w.id===st.w),Z=a=>a.z[zi()];
+const save=()=>{try{localStorage.setItem("mo",JSON.stringify({w:st.w,t:st.t,m:st.m,set:st.set,cv:st.cv,cc:st.cc,ca:st.ca,ti:st.ti,ts:st.ts,b:st.b}))}catch{}};
+const zi=()=>X.windows.findIndex(w=>w.id===st.w),Z=a=>a.z[zi()],F=a=>st.b==="own"&&a.o?a.o[zi()]:Z(a); // F decides what gets flagged
 const dark=matchMedia("(prefers-color-scheme: dark)");
 const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const rgb=x=>[1,3,5].map(i=>parseInt(x.slice(i,i+2),16));
@@ -151,7 +152,7 @@ function strip(z){ // where the move sits against the normal range, capped at si
   return g}
 function since(a){if(a.since==null)return "Biggest in the data";if(a.ago<21)return "";return `Biggest ${a.m>=0?"rise":"fall"} since ${fd(a.since,true)}`}
 function rowFor(a){
-  const z=Z(a),b=h("button",{class:"row",onclick:()=>openIt(a)},h("span",{class:"nm"},a.n),h("span",{class:"mv"},mv(a)),
+  const z=F(a),b=h("button",{class:"row",onclick:()=>openIt(a)},h("span",{class:"nm"},a.n),h("span",{class:"mv"},mv(a)),
     h("span",{class:"sub"},[a.g+(a.c==="stock"?", "+a.s:""),a.why,since(a),a.d!==X.asof?fd(a.d)+(a.ok?"":", late data"):""].filter(Boolean).join(". ").replace(/\)\. /g,"). ")),h("span",{class:"zz"},zt(z)));
   if(z!=null)b.append(strip(z));
   const n=(X.news[a.id]||[]).slice(0,2),dl=Math.abs(z||0)>=st.t?dataLine(a):null;
@@ -171,13 +172,13 @@ function flagged(){
   if(q){const hit=X.assets.filter(a=>a.n.toLowerCase().includes(q)||a.id.toLowerCase().includes(q)||a.g.toLowerCase()===q).slice(0,30);
     $("#fsum").textContent=hit.length?`${hit.length===30?"First 30":hit.length} matching “${st.q.trim()}”.`:`Nothing matches “${st.q.trim()}”.`;
     if(hit.length)box.append(h("ul",{class:"rows"},hit.map(rowFor)));return}
-  const pool=X.assets.filter(a=>a.ok&&f(a)&&Z(a)!=null),hits=pool.filter(a=>Math.abs(Z(a))>=st.t).sort((a,b)=>Math.abs(Z(b))-Math.abs(Z(a)));
+  const pool=X.assets.filter(a=>a.ok&&f(a)&&F(a)!=null),size=(a,b)=>Math.abs(F(b))-Math.abs(F(a)),hits=pool.filter(a=>Math.abs(F(a))>=st.t).sort(size);
   const luck=X.luck[st.w][String(st.t)]*pool.length/100;
-  $("#fsum").textContent=pool.length?`${hits.length} of ${pool.length} moved more than ${st.t} standard deviations. Luck alone would give about ${luck<1?luck.toFixed(1):Math.round(luck)}.${st.w==="1w"?" A week is only five days, so this view flags a lot of ordinary moves.":""}`:"No fresh prices for this market today.";
+  $("#fsum").textContent=pool.length?`${hits.length} of ${pool.length} moved more than ${st.t} standard deviations. Luck alone would give about ${luck<1?luck.toFixed(1):Math.round(luck)}.${st.w==="1w"?" A week is only five days, so this view flags a lot of ordinary moves.":""}${st.b==="own"&&pool.some(a=>a.o)?" Stocks are judged on what's left after taking out their index and sector.":""}`:"No fresh prices for this market today.";
   // Sectors moving as one are shown once, so a single story does not fill the list.
   const by={};pool.filter(a=>a.c==="stock").forEach(a=>{(by[a.g+"|"+a.s]??=[]).push(a)});
   const used=new Set,groups=[];
-  for(const k in by)for(const sg of[1,-1]){const hh=by[k].filter(a=>Z(a)*sg>=st.t);if(hh.length>=3&&hh.length/by[k].length>=.3){hh.forEach(a=>used.add(a.id));
+  for(const k in by)for(const sg of[1,-1]){const hh=by[k].filter(a=>Z(a)*sg>=st.t);if(hh.length>=3&&hh.length/by[k].length>=.3){if(st.b==="raw")hh.forEach(a=>used.add(a.id));
     const ms=by[k].map(a=>a.m).sort((a,b)=>a-b),md=ms[ms.length>>1];groups.push({k,hh,n:by[k].length,md})}}
   groups.sort((a,b)=>b.hh.length-a.hh.length);
   if(groups.length){box.append(h("h3",{},"Sectors moving together"),h("ul",{class:"rows"},groups.map(g=>{const [ix,sec]=g.k.split("|");
@@ -185,7 +186,7 @@ function flagged(){
   const solo=hits.filter(a=>!used.has(a.id));
   if(solo.length){if(groups.length)box.append(h("h3",{},"On their own"));box.append(h("ul",{class:"rows"},solo.slice(0,st.show).map(rowFor)));
     if(solo.length>st.show)box.append(h("button",{class:"more",onclick:()=>{st.show+=50;flagged()}},`Show more (${solo.length-st.show} left)`))}
-  if(hits.length<5&&pool.length){const near=pool.filter(a=>Math.abs(Z(a))<st.t).sort((a,b)=>Math.abs(Z(b))-Math.abs(Z(a))).slice(0,6);
+  if(hits.length<5&&pool.length){const near=pool.filter(a=>Math.abs(F(a))<st.t).sort(size).slice(0,6);
     box.append(h("h3",{},hits.length?"Closest to being flagged":"Nothing flagged. The closest were"),h("ul",{class:"rows"},near.map(rowFor)))}
 }
 function today(){
@@ -233,7 +234,31 @@ function cal(){
     days.length?days.slice(0,cap).map(([d,es])=>{const hh=hol(d);return h("div",{},h("h3",{},dn(d),hh.length?h("span",{class:"dim",style:"font-weight:400"},`. Holiday: ${hh.join(", ")}`):null),h("ul",{class:"rows"},es.map(row)))}):h("p",{},"Nothing matches these filters."),
     days.length>cap?h("button",{class:"more",onclick:()=>{st.cd=cap+7;cal()}},"Show more days"):null,
     h("p",{class:"small dim",style:"margin-top:12px"},"“Expected” is the economists' consensus. It's normally published in the week of the release, so later events show none yet. Smaller releases often have none at all."))}
-const TS={z:["Most unusual today",a=>-Math.abs(Z(a)??0)],pace:["Most unusual this month",a=>-(a.tr[6]??0)],up:["Biggest rise today",a=>-a.m],dn:["Biggest fall today",a=>a.m],mu:["Best month",a=>-(a.tr[1]??-1e9)],md:["Worst month",a=>a.tr[1]??1e9],
+function lines2(days,a,b,f){ // a solid (actual), b dashed (implied); one scale for both
+  const W=Math.max(280,Math.min(700,$("#rates").clientWidth-34)),H=200,L=4,R=60,T=8,B=22,n=days.length,all=[...a,...b];let lo=Math.min(...all),hi=Math.max(...all);const pad=(hi-lo||1)*.08;lo-=pad;hi+=pad;
+  const x=i=>L+i/(n-1)*(W-L-R),y=q=>T+(hi-q)/(hi-lo)*(H-T-B),g=s("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":"Actual rate against the path implied by interest rates",style:"touch-action:pan-y"});
+  const raw=(hi-lo)/3,p=10**Math.floor(Math.log10(raw)),stp=[1,2,2.5,5,10].map(k=>k*p).find(k=>k>=raw);
+  for(let q=Math.ceil(lo/stp)*stp;q<=hi;q+=stp){const e=s("text",{x:W-R+8,y:y(q)+4});e.textContent=f(q);g.append(s("line",{x1:L,x2:W-R,y1:y(q),y2:y(q),stroke:"var(--line)"}),e)}
+  const path=v=>v.map((q,i)=>(i?"L":"M")+x(i).toFixed(1)+" "+y(q).toFixed(1)).join("");
+  g.append(s("path",{d:path(b),fill:"none",stroke:"var(--dim)","stroke-width":2,"stroke-dasharray":"6 4"}),s("path",{d:path(a),fill:"none",stroke:"var(--up)","stroke-width":2,"stroke-linejoin":"round"}));
+  [[0,"start",L],[n-1,"end",W-R]].forEach(([i,an,px])=>{const e=s("text",{x:px,y:H-4,"text-anchor":an});e.textContent=fd(days[i]);g.append(e)});
+  const say=i=>`${fd(days[i])}: actual ${f(a[i])}, implied ${f(b[i])}`,tip=h("div",{class:"tip"},say(n-1)),cr=s("line",{y1:T,y2:H-B,stroke:"var(--dim)",visibility:"hidden"});g.append(cr);
+  const mvn=e=>{const r=g.getBoundingClientRect(),i=Math.max(0,Math.min(n-1,Math.round(((e.clientX-r.left)/r.width*W-L)/(W-L-R)*(n-1))));cr.setAttribute("x1",x(i));cr.setAttribute("x2",x(i));cr.setAttribute("visibility","visible");tip.textContent=say(i)};
+  g.addEventListener("pointermove",mvn);g.addEventListener("pointerdown",mvn);g.addEventListener("pointerleave",()=>{cr.setAttribute("visibility","hidden");tip.textContent=say(n-1)});
+  const k=(c,d,t)=>h("span",{style:"display:inline-flex;align-items:center;gap:6px;margin-right:16px"},s("svg",{viewBox:"0 0 22 6",style:"width:22px;height:6px"},s("line",{x1:0,x2:22,y1:3,y2:3,stroke:c,"stroke-width":2,"stroke-dasharray":d})),t);
+  return h("figure",{style:"margin:0"},h("div",{class:"small dim"},k("var(--up)","none","Actual"),k("var(--dim)","6 4","Implied by rates")),tip,g)}
+function rates(){
+  const el=$("#rates"),R=X.rates;if(!R||!R.rows.length){fill(el,h("h2",{},"FX and rates"),h("p",{},"Not enough bond data to work this out today."));return}
+  const on=R.rows.filter(r=>r.linked),off=R.rows.filter(r=>!r.linked),px=v=>v>=20?v.toFixed(1):v.toFixed(3);
+  const li=r=>{const d=h("details",{},h("summary",{style:"padding:12px 16px;cursor:pointer"},h("b",{},r.n),r.linked?h("span",{class:"hi",style:paint(r.z)+";border-radius:5px;padding:2px 7px;margin-left:8px;font-size:14px;font-variant-numeric:tabular-nums"},zt(r.z)):null,
+      h("span",{class:"dim small",style:"display:block;margin-top:4px"},r.linked?`Moved ${pc(r.actual)} in three months. The ${r.tenor[0]}-year rate gap moved ${sign(r.gapch,0)}bp, which implied about ${pc(r.implied)}.`:`Moved ${pc(r.actual)} in three months. The rate gap moved ${sign(r.gapch,0)}bp.`)),h("div",{style:"padding:0 16px 14px"}));
+    d.addEventListener("toggle",()=>{const b=d.lastChild;if(d.open&&!b.childNodes.length)b.append(lines2(r.days,r.fx,r.path,px),h("p",{class:"small dim",style:"margin:10px 0 0"},`In the year before, each 10bp on the rate gap went with about ${pc(r.per10,2)} on ${r.n} (t = ${sign(r.t,1)}). Rates explained ${r.r2}% of its weekly moves.`+(r.linked?` Drift by window: ${Object.entries(r.spans).filter(([,v])=>v&&v.ok).map(([k,v])=>`${k} ${zt(v.z)}`).join(", ")}.`:"")))});return h("li",{},d)};
+  const H=R.history;
+  fill(el,h("h2",{},"FX and rates"),h("p",{class:"dim"},"Has a currency drifted from what interest rates suggest? Each pair is compared with the gap between the two countries' 2-year yields. New Zealand uses 5-year. Tap a pair for its chart."),
+    on.length?h("h3",{},"Pairs that have been following rates"):h("p",{},"No pair has been following rates closely enough to judge."),on.length?h("ul",{class:"rows"},on.map(li)):null,
+    off.length?h("details",{style:"margin-top:12px"},h("summary",{style:"cursor:pointer;padding:8px 0"},`${off.length} pairs that rates aren't explaining right now`),h("p",{class:"small dim"},"The link was too weak in the past year, so a gap here means nothing."),h("ul",{class:"rows"},off.map(li))):null,
+    H?h("p",{class:"small dim",style:"margin-top:12px"},`Do these gaps close? Over about ten years there were ${H.cases} cases of a drift beyond one standard deviation. The pair moved back over the next month ${H.share}% of the time, by ${pc(H.mean,2)} on average (t = ${sign(H.t,1)}), before costs and interest. That's a mild lean, not a signal. Because rates explain so little of the moves, most of it is probably currencies partly undoing big moves.`):null)}
+const TS={z:["Most unusual today",a=>-Math.abs(F(a)??0)],pace:["Most unusual this month",a=>-(a.tr[6]??0)],up:["Biggest rise today",a=>-a.m],dn:["Biggest fall today",a=>a.m],mu:["Best month",a=>-(a.tr[1]??-1e9)],md:["Worst month",a=>a.tr[1]??1e9],
   hi:["Closest to 1-year high",a=>-a.tr[4]],lo:["Closest to 1-year low",a=>a.tr[5]],n:["Name, A to Z",a=>a.n]};
 const erText=a=>{if(!a.er)return "";const [l,n]=a.er,today=lday(new Date().toISOString());return n&&n>=today?`Results due ${fd(n)}`:l?`Results ${fd(l)}`:""};
 const pc=(v,n=1)=>v==null?"n/a":sign(v,n)+"%";
@@ -245,13 +270,13 @@ function track(){
     const l=S.filter(a=>(st.ti==="all"||a.g===st.ti)&&(!q||a.n.toLowerCase().includes(q)||a.id.toLowerCase().startsWith(q)||(a.s||"").toLowerCase().includes(q))&&(a.ok||st.ts==="n"||q))
       .sort((a,b)=>{const x=key(a),y=key(b);return x<y?-1:x>y?1:0});
     fill(body,h("p",{class:"dim small","aria-live":"polite"},l.length?`${l.length} stocks. Scroll the table sideways for more columns.`:"No stocks match."),
-      l.length?h("div",{class:"panel"},h("div",{class:"scroll"},h("table",{class:"trk"},h("thead",{},h("tr",{},["Stock","Day","Score","Week","Month","Year","From high","Pace"].map((x,i)=>h("th",{class:i?"n":"",scope:"col"},x)))),
-        h("tbody",{},l.slice(0,st.tn).map(a=>{const z=a.ok?Z(a):null;return h("tr",{},h("td",{},h("button",{onclick:()=>openIt(a)},a.n),h("small",{},[a.id,a.ok?"":fd(a.d)+", late",erText(a)].filter(Boolean).join(", "))),
-          h("td",{class:"n"},mv(a)),h("td",{class:"n"},h("span",{class:"hi",style:paint(z)},zt(z))),h("td",{class:"n"},pc(a.tr[0])),h("td",{class:"n"},pc(a.tr[1])),h("td",{class:"n"},pc(a.tr[3],0)),h("td",{class:"n"},a.tr[4]===0?"at high":pc(a.tr[4],0)),
+      l.length?h("div",{class:"panel"},h("div",{class:"scroll"},h("table",{class:"trk"},h("thead",{},h("tr",{},["Stock","Day","Own move","Score","Week","Month","Year","From high","Pace"].map((x,i)=>h("th",{class:i?"n":"",scope:"col"},x)))),
+        h("tbody",{},l.slice(0,st.tn).map(a=>{const z=a.ok?F(a):null;return h("tr",{},h("td",{},h("button",{onclick:()=>openIt(a)},a.n),h("small",{},[a.id,a.ok?"":fd(a.d)+", late",erText(a)].filter(Boolean).join(", "))),
+          h("td",{class:"n"},mv(a)),h("td",{class:"n"},a.rg?pc(a.rg[0]):"n/a"),h("td",{class:"n"},h("span",{class:"hi",style:paint(z)},zt(z))),h("td",{class:"n"},pc(a.tr[0])),h("td",{class:"n"},pc(a.tr[1])),h("td",{class:"n"},pc(a.tr[3],0)),h("td",{class:"n"},a.tr[4]===0?"at high":pc(a.tr[4],0)),
           h("td",{class:"n",style:a.tr[6]>=1.8?"font-weight:680":""},a.tr[6]==null?"n/a":a.tr[6].toFixed(1)+"×"))}))))):null,
       l.length>st.tn?h("button",{class:"more",onclick:()=>{st.tn+=100;draw()}},`Show more (${l.length-st.tn} left)`):null)};
   const odd=S.filter(a=>a.ok&&a.tr[6]!=null).sort((a,b)=>b.tr[6]-a.tr[6]).slice(0,8);
-  fill(el,h("h2",{},"Stock tracker"),h("p",{class:"dim"},`Every stock, ${S.length} in all. Pace is how big its daily moves have been this past month compared with the year before: 1× is normal, 2× is twice as jumpy.`),
+  fill(el,h("h2",{},"Stock tracker"),h("p",{class:"dim"},`Every stock, ${S.length} in all. Pace is how big its daily moves have been this past month compared with the year before: 1× is normal, 2× is twice as jumpy. Own move is what's left of today's move after taking out its index and sector.`),
     h("h3",{},"Moving strangely this month"),h("ul",{class:"rows"},odd.map(a=>h("li",{},h("button",{class:"row",onclick:()=>openIt(a)},h("span",{class:"nm"},a.n),h("span",{class:"mv"},a.tr[6].toFixed(1)+"× usual"),
       h("span",{class:"sub"},[`${a.g}, ${a.s}`,`${pc(a.tr[1])} over the month`,a.tr[7]?`${a.tr[7]} unusual ${a.tr[7]===1?"day":"days"} in the last 21`:""].filter(Boolean).join(". ")),h("span",{class:"zz"},mv(a)+" latest"))))),
     h("h3",{},"All stocks"),h("div",{class:"filters"},h("label",{},"Index",h("select",{onchange:e=>{st.ti=e.target.value;st.tn=40;save();draw()}},h("option",{value:"all"},"Every index"),sets.map(x=>h("option",{value:x,selected:x===st.ti},x)))),
@@ -285,6 +310,7 @@ function links(q){const e=encodeURIComponent(q);return h("div",{class:"links"},h
 function dataNotes(){
   const l=X.stale;fill($("#data"),h("h2",{},"Data and method"),
     h("p",{},"A move is one day's change: percent for prices, basis points for yields and spreads. Its score is the move minus the average daily move, divided by the standard deviation of daily moves, over the lookback you pick. The day itself is left out of that average."),
+    h("p",{},"A stock's own move comes from a regression on its index and on the average of the other stocks in its sector, fitted on at least the past year. Over the two years to December 2026 this hardly changed how many S&P 500 stocks were flagged on an average day (5.5% against 5.7%). It matters when the whole market moves: on the busiest day it cut the flags from 83% of stocks to 11%."),
     h("p",{},"Stock scores include dividends, so a share going ex-dividend isn't flagged for it. Headlines are matched by name and date. They are a lead to follow up, not proof of the cause."),
     h("h3",{},"Late today"),l.length?h("p",{},`${l.length} of ${X.assets.length} markets had no fresh close, so they aren't flagged: `+l.slice(0,40).map(a=>`${a.n} (${a.gap?"missing a day":fd(a.d)})`).join(", ")+(l.length>40?` and ${l.length-40} more.`:".")):h("p",{},"Nothing. Every market had a fresh close."),
     X.missing.length?h("p",{},"No data at all for: "+X.missing.join(", ")+"."):null,
@@ -297,7 +323,10 @@ async function openIt(a){
   d.replaceChildren(h("div",{class:"dh"},h("div",{},h("h2",{id:"dt"},a.n),h("div",{class:"dim small"},a.g+(a.c==="stock"?", "+a.s:"")+". "+DAY[D(a.d).getUTCDay()]+" "+fd(a.d)+(a.ok?"":", late data"))),h("button",{class:"close","aria-label":"Close",onclick:()=>d.close()},"×")),body);
   body.append(...[h("div",{class:"big"},mv(a)),h("div",{class:"dim"},`to ${lvl(a,a.l)}`),
     h("div",{class:"zs","aria-label":"Score by lookback"},X.windows.map((w,i)=>h("div",{style:paint(a.z[i])},h("small",{},w.id),a.z[i]==null?"n/a":sign(a.z[i],1)))),
+    a.o?h("p",{class:"small dim",style:"margin:-6px 0 4px"},"Above: the whole move. Below: only the part its index and sector don't explain."):null,
+    a.o?h("div",{class:"zs",style:"margin-top:0","aria-label":"Own-move score by lookback"},X.windows.map((w,i)=>h("div",{style:paint(a.o[i])},h("small",{},w.id),a.o[i]==null?"n/a":sign(a.o[i],1)))):null,
     a.why?h("p",{},a.why+"."):null,dataLine(a)?h("p",{},dataLine(a)):null,
+    a.rg?h("p",{class:"small dim"},`Over the past year its index${a.rg.length>4?" and sector":""} explained ${a.rg[2]}% of its daily moves.`):null,
     a.tr?h("dl",{class:"facts"},[["Week",pc(a.tr[0])],["Month",pc(a.tr[1])],["3 months",pc(a.tr[2])],["Year",pc(a.tr[3])],["From 1-year high",pc(a.tr[4])],["From 1-year low",pc(a.tr[5])],["Pace this month",a.tr[6]==null?"n/a":a.tr[6].toFixed(1)+"×"],["Unusual days, last 21",String(a.tr[7])]].map(([k,v])=>h("div",{},h("dt",{},k),h("dd",{},v)))):null,
     erText(a)?h("p",{},erText(a)+"."):null,h("p",{},a.since==null?"The biggest move of its kind in the data.":`Last ${a.m>=0?"rise":"fall"} at least this big: ${fd(a.since,true)}.`)].filter(Boolean));
   const n=X.news[a.id]||[];if(n.length)body.append(h("h3",{},"Headlines"),h("ul",{class:"news"},n.map(x=>h("li",{},h("a",{href:x.u,target:"_blank",rel:"noopener noreferrer"},x.t),h("small",{},`${x.s}, ${fd(x.d.slice(0,10))}`)))));
@@ -335,9 +364,9 @@ function scored(){flagged();bonds();stocks();track()}
   const b=new Date(X.built),age=(Date.now()-b)/36e5;
   $("#when").textContent=`Closing moves for ${DAY[D(X.asof).getUTCDay()]} ${fd(X.asof,true)}. Updated ${b.toLocaleString("en-GB",{weekday:"short",hour:"2-digit",minute:"2-digit",timeZone:"Europe/London"})} London time.${age>80?" This page hasn't updated for "+Math.floor(age/24)+" days.":""}`;
   $("#win").append(...X.windows.map(w=>h("button",{type:"button","aria-label":WN[w.id],"aria-pressed":String(w.id===st.w),onclick:e=>{st.w=w.id;st.show=25;save();document.querySelectorAll("#win button").forEach(x=>x.setAttribute("aria-pressed",String(x===e.currentTarget)));scored()}},w.id)));
-  $("#mkt").append(...Object.entries(MK).map(([k,v])=>h("option",{value:k,selected:k===st.m},v[0])));$("#thr").value=String(st.t);
+  $("#mkt").append(...Object.entries(MK).map(([k,v])=>h("option",{value:k,selected:k===st.m},v[0])));$("#thr").value=String(st.t);if(st.b!=="raw")st.b="own";$("#basis").value=st.b;$("#basis").onchange=e=>{st.b=e.target.value;st.show=25;save();flagged();track()};
   $("#thr").onchange=e=>{st.t=+e.target.value;st.show=25;save();flagged()};$("#mkt").onchange=e=>{st.m=e.target.value;st.show=25;save();flagged()};$("#find").oninput=e=>{st.q=e.target.value;flagged()};
-  today();scored();cal();step();after();news();dataNotes();dark.addEventListener("change",scored);
+  today();scored();cal();rates();step();after();news();dataNotes();dark.addEventListener("change",scored);
   const d=$("#dlg");d.addEventListener("click",e=>{if(e.target===d)d.close()});d.addEventListener("close",()=>last&&last.focus&&last.focus());
   const nav=[...document.querySelectorAll("nav a")],secs=nav.map(a=>$(a.getAttribute("href")));let cur;
   const spy=()=>{let i=secs.findLastIndex(x=>x.getBoundingClientRect().top<120);if(i<0)i=0;if(innerHeight+scrollY>=document.body.scrollHeight-4)i=secs.length-1;if(i!==cur){cur=i;nav.forEach((a,j)=>j===i?a.setAttribute("aria-current","true"):a.removeAttribute("aria-current"));const p=nav[i].parentElement;p.scrollTo({left:nav[i].offsetLeft-p.offsetLeft-60,behavior:"smooth"})}};

@@ -17,9 +17,13 @@ economic calendar (expected, printed and previous figures) for 16 economies, and
 
    where $x_t$ is the latest move (log return for prices, change in basis points for yields), and $\bar{x}$ and $s$ are
    the mean and standard deviation of the moves *before* it over the chosen lookback (one week to ten years).
-3. Anything beyond two standard deviations is flagged, with headlines and a note on whether the move was shared
+3. Stocks are judged on their own move: the residual from regressing the stock on its index and on the average of the other
+   stocks in its sector, $r_i = a + b_1 r_{index} + b_2 r_{sector} + e_i$. The betas use only days before the latest one.
+4. Anything beyond two standard deviations is flagged, with headlines and a note on whether the move was shared
    with its sector, its index or other countries.
-4. The page is published and an email goes out at about 7am London time.
+5. Currencies are compared with the gap between two countries' 2-year yields. The slope comes from 5-day changes over the
+   year before the last three months, with Newey-West errors, and pairs with $t < 2$ get no verdict.
+6. The page is published and an email goes out at about 7am London time.
 
 A second update in the afternoon adds the day's US data. Every day's flagged moves are kept in `data/flag_log.csv`, and
 each release's consensus forecast in `data/consensus.json`.

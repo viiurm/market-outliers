@@ -33,6 +33,13 @@ class TestEmail(unittest.TestCase):
         self.assertNotIn("Small thing", text)
         self.assertNotIn("Later thing", text)
 
+    def test_stocks_use_their_own_move(self):
+        whole, own = asset("Dragged down", "stock", -5, -6), asset("Real news", "stock", 0.5, 1)
+        whole["o"], own["o"] = [0.3], [4.0]
+        subj, text, _ = email_alert.compose(data([whole, own]), "u")
+        self.assertIn("Real news", text)
+        self.assertNotIn("Dragged down", text)
+
     def test_quiet_day(self):
         self.assertEqual(email_alert.compose(data([asset("A", "fx", 0.2, 0.1)]), "u")[0], "No outliers, Tue 29 Dec")
 
