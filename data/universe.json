@@ -2155,6 +2155,281 @@
 "352820.KS",
 "HYBE",
 "Consumer"
+],
+[
+"011200.KS",
+"HMM",
+"Transport"
+],
+[
+"003490.KS",
+"Korean Air",
+"Transport"
+],
+[
+"086280.KS",
+"Hyundai Glovis",
+"Transport"
+],
+[
+"180640.KS",
+"Hanjin KAL",
+"Transport"
+],
+[
+"018260.KS",
+"Samsung SDS",
+"Technology"
+],
+[
+"011070.KS",
+"LG Innotek",
+"Technology"
+],
+[
+"034220.KS",
+"LG Display",
+"Technology"
+],
+[
+"042700.KS",
+"Hanmi Semiconductor",
+"Technology"
+],
+[
+"024110.KS",
+"Industrial Bank of Korea",
+"Financials"
+],
+[
+"323410.KS",
+"KakaoBank",
+"Financials"
+],
+[
+"377300.KS",
+"KakaoPay",
+"Financials"
+],
+[
+"071050.KS",
+"Korea Investment Holdings",
+"Financials"
+],
+[
+"006800.KS",
+"Mirae Asset Securities",
+"Financials"
+],
+[
+"005940.KS",
+"NH Investment & Securities",
+"Financials"
+],
+[
+"016360.KS",
+"Samsung Securities",
+"Financials"
+],
+[
+"039490.KS",
+"Kiwoom Securities",
+"Financials"
+],
+[
+"088350.KS",
+"Hanwha Life",
+"Financials"
+],
+[
+"005830.KS",
+"DB Insurance",
+"Financials"
+],
+[
+"010950.KS",
+"S-Oil",
+"Energy and power"
+],
+[
+"267260.KS",
+"HD Hyundai Electric",
+"Energy and power"
+],
+[
+"298040.KS",
+"Hyosung Heavy",
+"Energy and power"
+],
+[
+"010120.KS",
+"LS Electric",
+"Energy and power"
+],
+[
+"009830.KS",
+"Hanwha Solutions",
+"Energy and power"
+],
+[
+"047810.KS",
+"Korea Aerospace",
+"Defence and shipbuilding"
+],
+[
+"079550.KS",
+"LIG Nex1",
+"Defence and shipbuilding"
+],
+[
+"272210.KS",
+"Hanwha Systems",
+"Defence and shipbuilding"
+],
+[
+"443060.KS",
+"HD Hyundai Marine Solution",
+"Defence and shipbuilding"
+],
+[
+"004020.KS",
+"Hyundai Steel",
+"Materials"
+],
+[
+"011170.KS",
+"Lotte Chemical",
+"Materials"
+],
+[
+"011780.KS",
+"Kumho Petrochemical",
+"Materials"
+],
+[
+"003670.KS",
+"POSCO Future M",
+"Batteries"
+],
+[
+"047050.KS",
+"POSCO International",
+"Holding companies"
+],
+[
+"006260.KS",
+"LS Corp",
+"Holding companies"
+],
+[
+"000150.KS",
+"Doosan",
+"Holding companies"
+],
+[
+"267250.KS",
+"HD Hyundai",
+"Holding companies"
+],
+[
+"078930.KS",
+"GS Holdings",
+"Holding companies"
+],
+[
+"001040.KS",
+"CJ Corp",
+"Holding companies"
+],
+[
+"161390.KS",
+"Hankook Tire",
+"Autos"
+],
+[
+"241560.KS",
+"Doosan Bobcat",
+"Autos"
+],
+[
+"128940.KS",
+"Hanmi Pharm",
+"Health care"
+],
+[
+"000100.KS",
+"Yuhan",
+"Health care"
+],
+[
+"326030.KS",
+"SK Biopharmaceuticals",
+"Health care"
+],
+[
+"302440.KS",
+"SK Bioscience",
+"Health care"
+],
+[
+"259960.KS",
+"Krafton",
+"Internet"
+],
+[
+"036570.KS",
+"NCSoft",
+"Internet"
+],
+[
+"251270.KS",
+"Netmarble",
+"Internet"
+],
+[
+"097950.KS",
+"CJ CheilJedang",
+"Consumer"
+],
+[
+"090430.KS",
+"Amorepacific",
+"Consumer"
+],
+[
+"051900.KS",
+"LG H&H",
+"Consumer"
+],
+[
+"271560.KS",
+"Orion",
+"Consumer"
+],
+[
+"003230.KS",
+"Samyang Foods",
+"Consumer"
+],
+[
+"278470.KS",
+"APR",
+"Consumer"
+],
+[
+"139480.KS",
+"E-Mart",
+"Consumer"
+],
+[
+"021240.KS",
+"Coway",
+"Consumer"
+],
+[
+"000720.KS",
+"Hyundai E&C",
+"Construction"
 ]
 ],
 "sp500": [
