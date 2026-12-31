@@ -200,7 +200,8 @@ def explain(a: dict, assets: dict, sector_median: dict) -> str:
             return facts
         ex, own = pct(a["reg"]["explained"]), a["move"] - pct(a["reg"]["explained"])
         label = "Mostly its market and sector" if ex * a["move"] > 0 and abs(ex) >= 0.5 * abs(a["move"]) else "Specific to this company"
-        return f"{label}: they explain {ex:+.1f}%, leaving {own:+.1f}%" + (f" ({facts})" if facts else "")
+        who = "its index and sector explain" if len(a["reg"]["betas"]) > 1 else "its index explains"
+        return f"{label}: {who} {ex:+.1f}%, leaving {own:+.1f}%" + (f" ({facts})" if facts else "")
     if a["cls"] == "yield":
         code, tenor = a["id"][:2], a["id"][2:]
         peers = [assets.get(c + tenor) for c, *_ in config.COUNTRIES if c != code]
