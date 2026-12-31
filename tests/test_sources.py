@@ -98,6 +98,14 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(build.previous_weekday(dt.date(2026, 12, 30)), dt.date(2026, 12, 29))
 
     def test_names(self):
+        self.assertEqual(build.clean_name("RS Group"), "RS Group")
+        self.assertEqual(build.clean_name("BT Group plc"), "BT Group")
+        self.assertEqual(build.clean_name("BP"), "BP")
+        self.assertFalse(s.mentions("Yes Bank shares fall after Rs 53,180-crore proposal", "RS Group"))
+        self.assertFalse(s.mentions("What comes next for markets", "Next"))
+        self.assertTrue(s.mentions("Next shares rise", "Next"))
+        self.assertTrue(s.mentions("RS Group falls 6% on cyberattack warning", "RS Group"))
+        self.assertTrue(s.mentions("Gilt yields jump", "gilt"))
         self.assertEqual(build.clean_name("Apple Inc."), "Apple")
         self.assertEqual(build.clean_name("Alphabet Inc. (Class A)"), "Alphabet")
 

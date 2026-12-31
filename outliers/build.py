@@ -169,13 +169,13 @@ def fx_against_rates(assets) -> dict:
         main_ = spans["3m"]
         if not main_ or main_["z"] is None:
             continue
-        df = pd.concat([fx.rename("f"), gap.rename("g")], axis=1, sort=True).dropna().tail(64)
+        df = pd.concat([fx.rename("f"), gap.rename("g")], axis=1, sort=True).dropna().loc[main_["start"]:]
         base = df.f.iloc[0]
         rows.append({
             "id": s, "n": assets[s]["name"], "tenor": b[2:], "date": main_["date"].date().isoformat(), "linked": main_["t"] >= 2,
             "per10": r((math.exp(main_["beta"] * 10) - 1) * 100, 2), "t": r(main_["t"], 1), "r2": r(main_["r2"] * 100, 0),
             "gap": r(gap.iloc[-1], 0), "gapch": r(main_["gap_change"], 0), "actual": r(pct(main_["actual"]), 1), "implied": r(pct(main_["implied"]), 1),
-            "z": r(main_["z"], 2), "spans": {k: None if not v or v["z"] is None else {"z": r(v["z"], 2), "ok": v["t"] >= 2} for k, v in spans.items()},
+            "z": r(main_["z"], 2), "zr": sorted((r(main_["z_low"], 1), r(main_["z_high"], 1)), key=abs), "spans": {k: None if not v or v["z"] is None else {"z": r(v["z"], 2), "ok": v["t"] >= 2} for k, v in spans.items()},
             "days": [d.date().isoformat() for d in df.index], "fx": [float(f"{v:.6g}") for v in df.f],
             "path": [float(f"{base * math.exp(main_['beta'] * (g - df.g.iloc[0])):.6g}") for g in df.g]})
     rows.sort(key=lambda d: (not d["linked"], -abs(d["z"])))
@@ -270,6 +270,9 @@ NOISE = re.compile(r"\b(plc|inc|corp|corporation|company|co|group|holdings?|limi
 
 def clean_name(n: str) -> str:
     short = re.sub(r"\s+", " ", NOISE.sub(" ", n)).strip(" .&-")
+    if len(short) <= 4 and short != n:
+        # "RS Group" must not become "RS": that matched every headline quoting a price in rupees (Rs).
+        return re.sub(r"\s+(plc|inc\.?|ltd|limited)$", "", re.sub(r"\(.*?\)", "", n).strip(), flags=re.I)
     return short or n
 
 

@@ -60,6 +60,14 @@ class TestRates(unittest.TestCase):
         self.assertGreater(r["t"], 3)
         self.assertGreater(r["z"], 2.5)
 
+    def test_one_missing_day_hardly_matters(self):
+        fx, gap = self.make(3, late=0.1)
+        a, b = stats.rate_link(fx, gap), stats.rate_link(fx, gap.drop(gap.index[-20]))
+        self.assertEqual(a["start"], b["start"])
+        self.assertAlmostEqual(a["actual"], b["actual"])
+        self.assertAlmostEqual(a["z"], b["z"], delta=0.05)
+        self.assertTrue(a["z_low"] <= a["z"] <= a["z_high"])
+
     def test_no_link_means_low_t(self):
         t = [abs(stats.rate_link(*self.make(s, beta=0))["t"]) > 2 for s in range(300)]
         self.assertLess(np.mean(t), 0.13)  # a little above 5% is normal for this correction in a year of data

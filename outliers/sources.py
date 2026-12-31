@@ -399,6 +399,12 @@ MOVED = re.compile(r"\b(shares?|stock|yields?|currency|price)\b.*\b(rise|rises|r
                    r"underperforms|outperforms)\b|\b(why|after|as)\b", re.I)
 
 
+def mentions(title: str, word: str) -> bool:
+    """Is the word in the headline? Short names such as Next, BP or 3M must match in capitals too."""
+    strict = len(word) <= 4 and word != word.lower()
+    return re.search(rf"\b{re.escape(word)}", title, 0 if strict else re.I) is not None
+
+
 def headlines(jobs: dict[str, tuple[str, tuple[str, ...]]], keep: int = 3) -> tuple[dict[str, list[dict]], int]:
     """jobs: id -> (search, words of which at least one must be in the headline)."""
     failed = 0
@@ -408,7 +414,7 @@ def headlines(jobs: dict[str, tuple[str, tuple[str, ...]]], keep: int = 3) -> tu
         for h in found:
             low = h["t"].lower()
             stem = re.sub(r"\W+", "", low)[:45]
-            if stem in seen or JUNK.search(h["t"]) or PROMO.search(h["s"]) or not any(re.search(rf"\b{re.escape(w.lower())}", low) for w in words):
+            if stem in seen or JUNK.search(h["t"]) or PROMO.search(h["s"]) or not any(mentions(h["t"], w) for w in words):
                 continue
             seen.add(stem)
             hits.append(h)

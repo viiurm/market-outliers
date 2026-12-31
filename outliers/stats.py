@@ -244,13 +244,17 @@ def rate_link(fx: pd.Series, gap: pd.Series, drift: int = 63, fit: int = 252, h:
 
     Changes are used, not levels: two trending levels look related even when they are not. The slope
     comes from h-day changes over the year BEFORE the drift window, so the drift is a genuine
-    out-of-sample miss. fx is a price, gap is in basis points (base minus quote).
+    out-of-sample miss. The window is counted in calendar months (21 days = one month), so one bond price
+    arriving late cannot slide the start date. fx is a price, gap is in basis points (base minus quote).
     """
     df = pd.concat([np.log(fx).rename("f"), gap.rename("g")], axis=1, sort=True).dropna()
     if len(df) < drift + h + math.ceil(fit * MIN_COVERAGE) + 1:
         return None
-    ch = df.diff(h).dropna()
-    hist = ch.iloc[: len(ch) - drift].tail(fit)
+    start = int(df.index.searchsorted(df.index[-1] - pd.DateOffset(months=round(drift / 21)), side="right")) - 1
+    if start < h:
+        return None
+    n = len(df) - 1 - start
+    hist = df.diff(h).iloc[h: start + 1].tail(fit)
     if len(hist) < math.ceil(fit * MIN_COVERAGE) or not hist.g.var() > 0:
         return None
     coef, e = _ols(hist.f.to_numpy(), hist[["g"]].to_numpy())
@@ -262,11 +266,14 @@ def rate_link(fx: pd.Series, gap: pd.Series, drift: int = 63, fit: int = 252, h:
         s += 2 * (1 - k / h) * float(u[k:] @ u[:-k])
     b = float(coef[1])
     t = b / (math.sqrt(s) / float(x @ x)) if s > 0 else 0.0
-    actual = float(df.f.iloc[-1] - df.f.iloc[-1 - drift])
-    implied = b * float(df.g.iloc[-1] - df.g.iloc[-1 - drift])
-    sd = math.sqrt(float(e @ e) / (len(e) - 2) * drift / h)
-    return {"date": df.index[-1], "beta": b, "t": t, "r2": float(1 - (e @ e) / ((hist.f - hist.f.mean()) ** 2).sum()),
-            "actual": actual, "implied": implied, "gap_change": float(df.g.iloc[-1] - df.g.iloc[-1 - drift]),
+    actual = float(df.f.iloc[-1] - df.f.iloc[start])
+    implied = b * float(df.g.iloc[-1] - df.g.iloc[start])
+    sd = math.sqrt(float(e @ e) / (len(e) - 2) * n / h)
+    # The same question asked from each day within a week of the start: does the answer depend on the day chosen?
+    near = [(float(df.f.iloc[-1] - df.f.iloc[i]) - b * float(df.g.iloc[-1] - df.g.iloc[i])) / sd
+            for i in range(max(0, start - 5), start + 6)] if sd > 1e-9 else [0.0]
+    return {"date": df.index[-1], "start": df.index[start], "z_low": min(near), "z_high": max(near), "beta": b, "t": t, "r2": float(1 - (e @ e) / ((hist.f - hist.f.mean()) ** 2).sum()),
+            "actual": actual, "implied": implied, "gap_change": float(df.g.iloc[-1] - df.g.iloc[start]),
             "z": (actual - implied) / sd if sd > 1e-9 else None}
 
 
