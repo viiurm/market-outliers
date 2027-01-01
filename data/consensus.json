@@ -48,8 +48,16 @@
 {"t": "2026-12-30T18:00+00:00", "c": "US", "n": "Baker Hughes Total Rigs Count", "e": "", "p": "614", "a": "614", "impact": "", "src": "finviz"},
 {"t": "2026-12-31T01:30+00:00", "c": "CN", "n": "Manufacturing PMI", "e": "49.4", "p": "49.4", "a": "", "impact": "Low", "src": ""},
 {"t": "2026-12-31T01:30+00:00", "c": "CN", "n": "Non-Manufacturing PMI", "e": "49.7", "p": "49.7", "a": "", "impact": "Low", "src": ""},
-{"t": "2026-12-31T13:30+00:00", "c": "US", "n": "Initial Jobless Claims", "e": "185K", "p": "181K", "a": "", "impact": "", "src": "finviz"},
+{"t": "2026-12-31T13:30+00:00", "c": "US", "n": "Continuing Jobless Claims", "e": "", "p": "1638K", "a": "1637K", "impact": "", "src": "finviz"},
+{"t": "2026-12-31T13:30+00:00", "c": "US", "n": "Initial Jobless Claims", "e": "185K", "p": "181K", "a": "188K", "impact": "", "src": "finviz"},
+{"t": "2026-12-31T13:30+00:00", "c": "US", "n": "Jobless Claims 4-week Average", "e": "", "p": "184.5K", "a": "186.25K", "impact": "", "src": "finviz"},
 {"t": "2026-12-31T13:30+00:00", "c": "US", "n": "Unemployment Claims", "e": "188K", "p": "181K", "a": "", "impact": "Low", "src": ""},
-{"t": "2026-12-31T15:30+00:00", "c": "US", "n": "EIA Natural Gas Stocks Change", "e": "-92Bcf", "p": "-101Bcf", "a": "", "impact": "", "src": "finviz"},
-{"t": "2026-12-31T15:30+00:00", "c": "US", "n": "Natural Gas Storage", "e": "-92B", "p": "-101B", "a": "", "impact": "Low", "src": ""}
+{"t": "2026-12-31T15:00+00:00", "c": "US", "n": "4-Week Bill Auction", "e": "", "p": "4.165%", "a": "4.180%", "impact": "", "src": "finviz"},
+{"t": "2026-12-31T15:00+00:00", "c": "US", "n": "8-Week Bill Auction", "e": "", "p": "4.295%", "a": "4.290%", "impact": "", "src": "finviz"},
+{"t": "2026-12-31T15:30+00:00", "c": "US", "n": "EIA Natural Gas Stocks Change", "e": "-92Bcf", "p": "-101Bcf", "a": "-79Bcf", "impact": "", "src": "finviz"},
+{"t": "2026-12-31T15:30+00:00", "c": "US", "n": "Natural Gas Storage", "e": "-92B", "p": "-101B", "a": "", "impact": "Low", "src": ""},
+{"t": "2026-12-31T17:00+00:00", "c": "US", "n": "15-Year Mortgage Rate", "e": "", "p": "6.59%", "a": "6.63%", "impact": "", "src": "finviz"},
+{"t": "2026-12-31T17:00+00:00", "c": "US", "n": "30-Year Mortgage Rate", "e": "", "p": "7.21%", "a": "7.25%", "impact": "", "src": "finviz"},
+{"t": "2026-12-31T21:30+00:00", "c": "US", "n": "Fed Balance Sheet", "e": "", "p": "$6.758T", "a": "$6.751T", "impact": "", "src": "finviz"},
+{"t": "2026-12-31T21:30+00:00", "c": "US", "n": "Reserve Balances with Fed Banks", "e": "", "p": "$3.006T", "a": "$2.954T", "impact": "", "src": "finviz"}
 ]
